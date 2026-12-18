@@ -15,7 +15,7 @@ namespace MonkeyBench.App;
 
 internal static class Program
 {
-    private const string WindowTitle = "MonkeyBench v1.0.0";
+    private const string WindowTitle = "MonkeyBench v1.0.1";
 
     [STAThread]
     private static void Main()

@@ -45,7 +45,7 @@ jobs:
             $label = "$ver-preview"
             $isRelease = "false"
           } else {
-            $label = "v1.0.0-dev"
+            $label = "v1.0.1-dev"
             $isRelease = "false"
           }
           echo "label=$label" >> $env:GITHUB_OUTPUT
