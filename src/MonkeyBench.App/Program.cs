@@ -71,6 +71,10 @@ internal static class Program
 
         var dashboard = new DashboardUI(theme);
 
+        bool needsIdleSceneRedraw = true;
+        RenderDensity lastRenderedDensity = settings.Density;
+        GamingSubcycleMode lastRenderedSubcycle = settings.GamingSubcycle;
+
         void SwitchScene(TestMode newMode)
         {
             settings.SetMode(newMode);
@@ -81,6 +85,7 @@ internal static class Program
             activeScene.Dispose();
             activeScene = CreateSceneForMode(newMode, gfx);
             frameTracker.Reset();
+            needsIdleSceneRedraw = true;
         }
 
         void SwitchGpu(int adapterIndex)
@@ -101,12 +106,17 @@ internal static class Program
             imGuiRenderer.Initialize(gfx.Device, gfx.Context);
             activeScene = CreateSceneForMode(settings.ActiveMode, gfx);
             frameTracker.Reset();
+            needsIdleSceneRedraw = true;
         }
 
         dashboard.ModeSelected += SwitchScene;
         dashboard.GpuSelected += SwitchGpu;
         dashboard.StartRequested += () =>
         {
+            if (timer.State == SessionRunState.Stopped)
+            {
+                frameTracker.Reset();
+            }
             timer.Start();
             keepAwake.SetKeepAwake(true);
         };
@@ -122,6 +132,7 @@ internal static class Program
             frameTracker.Reset();
             telemetry.ResetSessionStats();
             history.Clear();
+            needsIdleSceneRedraw = true;
         };
         dashboard.ResetTimerRequested += () =>
         {
@@ -131,10 +142,11 @@ internal static class Program
             history.Clear();
         };
 
-        window.Resized += (w, h) => gfx.Resize(w, h);
-
-        timer.Start();
-        keepAwake.SetKeepAwake(true);
+        window.Resized += (w, h) =>
+        {
+            gfx.Resize(w, h);
+            needsIdleSceneRedraw = true;
+        };
 
         var frameClock = Stopwatch.StartNew();
         double lastTimeSec = 0.0;
@@ -160,27 +172,43 @@ internal static class Program
                 auxWorkload.Apply(settings.ActiveMode, settings.CpuAuxLoad, settings.RamTestEnabled, isRunning);
                 AuxiliaryWorkloadStatus auxStatus = auxWorkload.GetStatus();
 
+                if (settings.Density != lastRenderedDensity || settings.GamingSubcycle != lastRenderedSubcycle)
+                {
+                    lastRenderedDensity = settings.Density;
+                    lastRenderedSubcycle = settings.GamingSubcycle;
+                    needsIdleSceneRedraw = true;
+                }
+
                 activeScene.Update(dt, settings, isRunning);
 
                 // Compute scaled offscreen 3D viewport size
-                float scale = settings.RenderScalePercent / 100f;
-                int targetW = Math.Max(64, (int)(dashboard.LastViewportWidth * scale));
-                int targetH = Math.Max(64, (int)(dashboard.LastViewportHeight * scale));
-                viewportTarget.EnsureSize(gfx.Device, targetW, targetH);
+                (int targetW, int targetH) = settings.ComputeScaledResolution(dashboard.LastViewportWidth, dashboard.LastViewportHeight);
+                if (viewportTarget.Width != targetW || viewportTarget.Height != targetH)
+                {
+                    viewportTarget.EnsureSize(gfx.Device, targetW, targetH);
+                    needsIdleSceneRedraw = true;
+                }
 
-                // Render active 3D scene (including multi-pass Shadow/Reflection/HDR Bloom) into viewportTarget
-                activeScene.Render(gfx.Context, viewportTarget);
+                // Render active 3D scene every frame when running, or on-demand preview when stopped/paused
+                if (isRunning || needsIdleSceneRedraw)
+                {
+                    activeScene.Render(gfx.Context, viewportTarget);
+                    needsIdleSceneRedraw = false;
+                }
                 imGuiRenderer.RegisterExternalSrv(viewportTarget.ShaderResourceNativePointer, viewportTarget.ShaderResourceView);
 
-                // Record FPS metrics and 1 Hz chart history
-                frameTracker.RecordFrame(dt);
+                // Record FPS metrics only while actively running
+                if (isRunning)
+                {
+                    frameTracker.RecordFrame(dt);
+                }
                 FrameMetricsSnapshot fpsSnap = frameTracker.GetSnapshot();
                 HardwareSnapshot hwSnap = telemetry.CurrentSnapshot;
 
                 if (nowSec - lastHistoryPushSec >= 1.0)
                 {
                     lastHistoryPushSec = nowSec;
-                    history.Push(hwSnap.CpuTempC ?? 0f, hwSnap.GpuTempC ?? 0f, (float)fpsSnap.CurrentFps);
+                    history.Push(hwSnap.CpuTempC ?? 0f, hwSnap.GpuTempC ?? 0f, isRunning ? (float)fpsSnap.CurrentFps : 0f);
                 }
 
                 // Build Dear ImGui frame
@@ -209,10 +237,11 @@ internal static class Program
                 gfx.BindAndClearBackBuffer(new Color4(0.051f, 0.063f, 0.082f, 1.0f));
                 imGuiRenderer.RenderDrawData(ImGui.GetDrawData());
 
-                bool useVsync = settings.FpsLimit == FpsLimitMode.VSync;
+                bool useVsync = isRunning && settings.FpsLimit == FpsLimitMode.VSync;
                 gfx.Present(useVsync);
 
-                ApplySoftwareFrameCap(settings.FpsLimit, frameClock, nowSec);
+                FpsLimitMode effectiveLimit = isRunning ? settings.FpsLimit : FpsLimitMode.Limit30;
+                ApplySoftwareFrameCap(effectiveLimit, frameClock, nowSec);
             }
         }
         finally
