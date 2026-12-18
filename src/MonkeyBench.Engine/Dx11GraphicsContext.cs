@@ -196,11 +196,18 @@ public sealed class Dx11GraphicsContext : IDisposable
             using IDXGIAdapter3? adapter3 = _activeAdapter.QueryInterfaceOrNull<IDXGIAdapter3>();
             if (adapter3 is not null)
             {
-                QueryVideoMemoryInfo info = adapter3.QueryVideoMemoryInfo(0, MemorySegmentGroup.Local);
-                ulong total = ActiveAdapterInfo.DedicatedVideoMemoryBytes > 0
-                    ? ActiveAdapterInfo.DedicatedVideoMemoryBytes
-                    : info.Budget;
-                return (info.CurrentUsage, total);
+                QueryVideoMemoryInfo local = adapter3.QueryVideoMemoryInfo(0, MemorySegmentGroup.Local);
+                if (ActiveAdapterInfo.DedicatedVideoMemoryBytes >= 256UL * 1024 * 1024)
+                {
+                    return (local.CurrentUsage, ActiveAdapterInfo.DedicatedVideoMemoryBytes);
+                }
+
+                // Integrated GPU: combine Local + NonLocal usage against DXGI budget
+                QueryVideoMemoryInfo nonLocal = adapter3.QueryVideoMemoryInfo(0, MemorySegmentGroup.NonLocal);
+                ulong used = local.CurrentUsage + nonLocal.CurrentUsage;
+                ulong total = Math.Max(local.Budget + nonLocal.Budget, ActiveAdapterInfo.SharedSystemMemoryBytes);
+                if (total == 0) total = ActiveAdapterInfo.DedicatedVideoMemoryBytes;
+                return (used, total);
             }
         }
         catch

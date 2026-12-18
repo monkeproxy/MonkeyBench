@@ -91,9 +91,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: MonkeyBench-${{ steps.version.outputs.label }}-win-x64-portable
-          path: |
-            dist/MonkeyBench-*-win-x64-portable.zip
-            dist/SHA256SUMS.txt
+          path: dist/MonkeyBench-${{ steps.version.outputs.label }}-win-x64
           retention-days: 14
 
       - name: Attach portable zip automatically to GitHub Release Assets

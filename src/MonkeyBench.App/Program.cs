@@ -39,6 +39,7 @@ internal static class Program
         using var window = new Win32Window(WindowTitle);
         using var keepAwake = new KeepAwakeService();
         using var telemetry = new BasicTelemetryService();
+        using var auxWorkload = new AuxiliaryWorkloadService(BasicTelemetryService.GetAvailablePhysicalRamBytes);
         using var gfx = new Dx11GraphicsContext();
         using var viewportTarget = new OffscreenViewportTarget();
         using var imGuiRenderer = new ImGuiDx11Renderer();
@@ -53,6 +54,7 @@ internal static class Program
 
         gfx.Initialize(window.Handle, window.ClientWidth, window.ClientHeight, settings.SelectedGpuIndex);
         telemetry.SetVramProvider(gfx.QueryVramUsage);
+        telemetry.SetActiveGpuName(gfx.ActiveAdapterInfo.Name);
         telemetry.Start();
 
         ImGuiContextPtr imGuiCtx = ImGui.CreateContext();
@@ -72,6 +74,10 @@ internal static class Program
         void SwitchScene(TestMode newMode)
         {
             settings.SetMode(newMode);
+            // Immediately release auxiliary CPU/RAM workloads when leaving Stability mode
+            auxWorkload.Apply(settings.ActiveMode, settings.CpuAuxLoad, settings.RamTestEnabled, timer.State == SessionRunState.Running);
+
+            // Cleanly Dispose previous scene GPU/RAM resources BEFORE allocating the new mode
             activeScene.Dispose();
             activeScene = CreateSceneForMode(newMode, gfx.Device);
             frameTracker.Reset();
@@ -91,6 +97,7 @@ internal static class Program
 
             gfx.Initialize(window.Handle, window.ClientWidth, window.ClientHeight, adapterIndex);
             telemetry.SetVramProvider(gfx.QueryVramUsage);
+            telemetry.SetActiveGpuName(gfx.ActiveAdapterInfo.Name);
             imGuiRenderer.Initialize(gfx.Device, gfx.Context);
             activeScene = CreateSceneForMode(settings.ActiveMode, gfx.Device);
             frameTracker.Reset();
@@ -113,18 +120,19 @@ internal static class Program
             timer.Stop();
             keepAwake.SetKeepAwake(false);
             frameTracker.Reset();
+            telemetry.ResetSessionStats();
             history.Clear();
         };
         dashboard.ResetTimerRequested += () =>
         {
             timer.Reset();
             frameTracker.Reset();
+            telemetry.ResetSessionStats();
             history.Clear();
         };
 
         window.Resized += (w, h) => gfx.Resize(w, h);
 
-        // Start running immediately on launch for bench convenience
         timer.Start();
         keepAwake.SetKeepAwake(true);
 
@@ -147,6 +155,11 @@ internal static class Program
                 lastTimeSec = nowSec;
 
                 bool isRunning = timer.State == SessionRunState.Running;
+
+                // Keep auxiliary CPU/RAM workloads synchronized with active mode & session state
+                auxWorkload.Apply(settings.ActiveMode, settings.CpuAuxLoad, settings.RamTestEnabled, isRunning);
+                AuxiliaryWorkloadStatus auxStatus = auxWorkload.GetStatus();
+
                 activeScene.Update(dt, settings, isRunning);
 
                 // Compute scaled offscreen 3D viewport size
@@ -155,8 +168,8 @@ internal static class Program
                 int targetH = Math.Max(64, (int)(dashboard.LastViewportHeight * scale));
                 viewportTarget.EnsureSize(gfx.Device, targetW, targetH);
 
-                // Render 3D scene into offscreen viewport target
-                viewportTarget.BindAndClear(gfx.Context, new Color4(0.035f, 0.050f, 0.082f, 1.0f));
+                // Render active 3D scene into offscreen viewport target
+                viewportTarget.BindAndClear(gfx.Context, new Color4(0.03f, 0.045f, 0.075f, 1.0f));
                 activeScene.Render(gfx.Context, viewportTarget.Width, viewportTarget.Height);
                 imGuiRenderer.RegisterExternalSrv(viewportTarget.ShaderResourceNativePointer, viewportTarget.ShaderResourceView);
 
@@ -184,6 +197,7 @@ internal static class Program
                     timer,
                     fpsSnap,
                     hwSnap,
+                    auxStatus,
                     telemetry.Identity,
                     gfx.AvailableAdapters,
                     gfx.ActiveAdapterInfo,
@@ -193,7 +207,6 @@ internal static class Program
                     activeScene.SubtleCornerTag);
                 ImGui.Render();
 
-                // Composite UI + 3D viewport to backbuffer
                 gfx.BindAndClearBackBuffer(new Color4(0.051f, 0.063f, 0.082f, 1.0f));
                 imGuiRenderer.RenderDrawData(ImGui.GetDrawData());
 
@@ -205,6 +218,7 @@ internal static class Program
         }
         finally
         {
+            auxWorkload.Dispose();
             keepAwake.SetKeepAwake(false);
             activeScene.Dispose();
             ImPlot.DestroyContext(imPlotCtx);
@@ -214,7 +228,13 @@ internal static class Program
 
     private static ISceneMode CreateSceneForMode(TestMode mode, Vortice.Direct3D11.ID3D11Device device)
     {
-        var scene = new FoundationPreviewScene(mode);
+        ISceneMode scene = mode switch
+        {
+            TestMode.Stability => new StabilityScene(),
+            TestMode.Performance => new PerformanceScene(),
+            TestMode.Gaming => new GamingScene(),
+            _ => new StabilityScene()
+        };
         scene.Initialize(device);
         return scene;
     }

@@ -24,10 +24,14 @@ $fxc = Find-Fxc
 Write-Host "Using fxc.exe: $fxc"
 
 $targets = @(
-    @{ File = "SceneBasicVS.hlsl"; Profile = "vs_4_0"; Out = "SceneBasicVS.cso" },
-    @{ File = "SceneBasicPS.hlsl"; Profile = "ps_4_0"; Out = "SceneBasicPS.cso" },
-    @{ File = "ImGuiVS.hlsl";      Profile = "vs_4_0"; Out = "ImGuiVS.cso" },
-    @{ File = "ImGuiPS.hlsl";      Profile = "ps_4_0"; Out = "ImGuiPS.cso" }
+    @{ File = "SceneWorldVS.hlsl";    Profile = "vs_4_0"; Out = "SceneWorldVS.cso" },
+    @{ File = "SceneWorldPS.hlsl";    Profile = "ps_4_0"; Out = "SceneWorldPS.cso" },
+    @{ File = "SceneSkyVS.hlsl";      Profile = "vs_4_0"; Out = "SceneSkyVS.cso" },
+    @{ File = "SceneSkyPS.hlsl";      Profile = "ps_4_0"; Out = "SceneSkyPS.cso" },
+    @{ File = "SceneParticleVS.hlsl"; Profile = "vs_4_0"; Out = "SceneParticleVS.cso" },
+    @{ File = "SceneParticlePS.hlsl"; Profile = "ps_4_0"; Out = "SceneParticlePS.cso" },
+    @{ File = "ImGuiVS.hlsl";         Profile = "vs_4_0"; Out = "ImGuiVS.cso" },
+    @{ File = "ImGuiPS.hlsl";         Profile = "ps_4_0"; Out = "ImGuiPS.cso" }
 )
 
 foreach ($t in $targets) {

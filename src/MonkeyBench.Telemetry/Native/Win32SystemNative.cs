@@ -5,6 +5,7 @@ namespace MonkeyBench.Telemetry.Native;
 internal static class Win32SystemNative
 {
     public const uint FirmwareTableProviderRsmb = 0x52534D42; // 'RSMB'
+    public const int ProcessorInformationLevel = 11;
 
     [StructLayout(LayoutKind.Sequential)]
     public struct FileTime
@@ -40,6 +41,17 @@ internal static class Win32SystemNative
         public uint BatteryFullLifeTime;
     }
 
+    [StructLayout(LayoutKind.Sequential)]
+    public struct ProcessorPowerInformation
+    {
+        public uint Number;
+        public uint MaxMhz;
+        public uint CurrentMhz;
+        public uint MhzLimit;
+        public uint MaxIdleState;
+        public uint CurrentIdleState;
+    }
+
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     public static extern bool GetSystemTimes(
@@ -61,4 +73,12 @@ internal static class Win32SystemNative
         uint firmwareTableId,
         byte[]? firmwareTableBuffer,
         uint bufferSize);
+
+    [DllImport("powrprof.dll", SetLastError = true)]
+    public static extern uint CallNtPowerInformation(
+        int informationLevel,
+        nint inputBuffer,
+        uint inputBufferLength,
+        [Out] ProcessorPowerInformation[] outputBuffer,
+        uint outputBufferLength);
 }

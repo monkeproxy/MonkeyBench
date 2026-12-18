@@ -17,16 +17,32 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="..\..\shaders\compiled\SceneBasicVS.cso" Condition="Exists('..\..\shaders\compiled\SceneBasicVS.cso')">
-      <LogicalName>MonkeyBench.Engine.Shaders.SceneBasicVS.cso</LogicalName>
+    <EmbeddedResource Include="..\..\shaders\compiled\SceneWorldVS.cso" Condition="Exists('..\..\shaders\compiled\SceneWorldVS.cso')">
+      <LogicalName>MonkeyBench.Engine.Shaders.SceneWorldVS.cso</LogicalName>
     </EmbeddedResource>
-    <EmbeddedResource Include="..\..\shaders\compiled\SceneBasicPS.cso" Condition="Exists('..\..\shaders\compiled\SceneBasicPS.cso')">
-      <LogicalName>MonkeyBench.Engine.Shaders.SceneBasicPS.cso</LogicalName>
+    <EmbeddedResource Include="..\..\shaders\compiled\SceneWorldPS.cso" Condition="Exists('..\..\shaders\compiled\SceneWorldPS.cso')">
+      <LogicalName>MonkeyBench.Engine.Shaders.SceneWorldPS.cso</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\shaders\compiled\SceneSkyVS.cso" Condition="Exists('..\..\shaders\compiled\SceneSkyVS.cso')">
+      <LogicalName>MonkeyBench.Engine.Shaders.SceneSkyVS.cso</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\shaders\compiled\SceneSkyPS.cso" Condition="Exists('..\..\shaders\compiled\SceneSkyPS.cso')">
+      <LogicalName>MonkeyBench.Engine.Shaders.SceneSkyPS.cso</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\shaders\compiled\SceneParticleVS.cso" Condition="Exists('..\..\shaders\compiled\SceneParticleVS.cso')">
+      <LogicalName>MonkeyBench.Engine.Shaders.SceneParticleVS.cso</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\shaders\compiled\SceneParticlePS.cso" Condition="Exists('..\..\shaders\compiled\SceneParticlePS.cso')">
+      <LogicalName>MonkeyBench.Engine.Shaders.SceneParticlePS.cso</LogicalName>
     </EmbeddedResource>
   </ItemGroup>
 
   <Target Name="VerifyEngineShaders" BeforeTargets="CoreCompile" Condition="'$(RequireCompiledShaders)' == 'true'">
-    <Error Condition="!Exists('..\..\shaders\compiled\SceneBasicVS.cso')" Text="Missing compiled shader SceneBasicVS.cso. Run scripts/compile-shaders.ps1 first." />
-    <Error Condition="!Exists('..\..\shaders\compiled\SceneBasicPS.cso')" Text="Missing compiled shader SceneBasicPS.cso. Run scripts/compile-shaders.ps1 first." />
+    <Error Condition="!Exists('..\..\shaders\compiled\SceneWorldVS.cso')" Text="Missing SceneWorldVS.cso" />
+    <Error Condition="!Exists('..\..\shaders\compiled\SceneWorldPS.cso')" Text="Missing SceneWorldPS.cso" />
+    <Error Condition="!Exists('..\..\shaders\compiled\SceneSkyVS.cso')" Text="Missing SceneSkyVS.cso" />
+    <Error Condition="!Exists('..\..\shaders\compiled\SceneSkyPS.cso')" Text="Missing SceneSkyPS.cso" />
+    <Error Condition="!Exists('..\..\shaders\compiled\SceneParticleVS.cso')" Text="Missing SceneParticleVS.cso" />
+    <Error Condition="!Exists('..\..\shaders\compiled\SceneParticlePS.cso')" Text="Missing SceneParticlePS.cso" />
   </Target>
 </Project>
