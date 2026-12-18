@@ -12,6 +12,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="SharpGLTF.Core" Version="1.0.7" />
+    <PackageReference Include="StbImageSharp" Version="2.30.16" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
     <PackageReference Include="Vortice.DXGI" Version="3.8.3" />
   </ItemGroup>
@@ -29,6 +31,9 @@
     <EmbeddedResource Include="..\..\shaders\compiled\SceneSkyPS.cso" Condition="Exists('..\..\shaders\compiled\SceneSkyPS.cso')">
       <LogicalName>MonkeyBench.Engine.Shaders.SceneSkyPS.cso</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="..\..\shaders\compiled\SceneNeonSkyPS.cso" Condition="Exists('..\..\shaders\compiled\SceneNeonSkyPS.cso')">
+      <LogicalName>MonkeyBench.Engine.Shaders.SceneNeonSkyPS.cso</LogicalName>
+    </EmbeddedResource>
     <EmbeddedResource Include="..\..\shaders\compiled\SceneParticleVS.cso" Condition="Exists('..\..\shaders\compiled\SceneParticleVS.cso')">
       <LogicalName>MonkeyBench.Engine.Shaders.SceneParticleVS.cso</LogicalName>
     </EmbeddedResource>
@@ -43,6 +48,9 @@
     </EmbeddedResource>
     <EmbeddedResource Include="..\..\shaders\compiled\ScenePbrPS.cso" Condition="Exists('..\..\shaders\compiled\ScenePbrPS.cso')">
       <LogicalName>MonkeyBench.Engine.Shaders.ScenePbrPS.cso</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\shaders\compiled\SceneNeonPbrPS.cso" Condition="Exists('..\..\shaders\compiled\SceneNeonPbrPS.cso')">
+      <LogicalName>MonkeyBench.Engine.Shaders.SceneNeonPbrPS.cso</LogicalName>
     </EmbeddedResource>
     <EmbeddedResource Include="..\..\shaders\compiled\SceneShadowVS.cso" Condition="Exists('..\..\shaders\compiled\SceneShadowVS.cso')">
       <LogicalName>MonkeyBench.Engine.Shaders.SceneShadowVS.cso</LogicalName>
@@ -59,16 +67,22 @@
     <EmbeddedResource Include="..\..\shaders\compiled\PostToneMapPS.cso" Condition="Exists('..\..\shaders\compiled\PostToneMapPS.cso')">
       <LogicalName>MonkeyBench.Engine.Shaders.PostToneMapPS.cso</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="..\..\shaders\compiled\PostFxaaToneMapPS.cso" Condition="Exists('..\..\shaders\compiled\PostFxaaToneMapPS.cso')">
+      <LogicalName>MonkeyBench.Engine.Shaders.PostFxaaToneMapPS.cso</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 
   <Target Name="VerifyEngineShaders" BeforeTargets="CoreCompile" Condition="'$(RequireCompiledShaders)' == 'true'">
     <Error Condition="!Exists('..\..\shaders\compiled\SceneWorldVS.cso')" Text="Missing SceneWorldVS.cso" />
     <Error Condition="!Exists('..\..\shaders\compiled\ScenePbrPS.cso')" Text="Missing ScenePbrPS.cso" />
+    <Error Condition="!Exists('..\..\shaders\compiled\SceneNeonPbrPS.cso')" Text="Missing SceneNeonPbrPS.cso" />
+    <Error Condition="!Exists('..\..\shaders\compiled\SceneNeonSkyPS.cso')" Text="Missing SceneNeonSkyPS.cso" />
     <Error Condition="!Exists('..\..\shaders\compiled\SceneInstancedVS.cso')" Text="Missing SceneInstancedVS.cso" />
     <Error Condition="!Exists('..\..\shaders\compiled\SceneShadowVS.cso')" Text="Missing SceneShadowVS.cso" />
     <Error Condition="!Exists('..\..\shaders\compiled\SceneShadowInstancedVS.cso')" Text="Missing SceneShadowInstancedVS.cso" />
     <Error Condition="!Exists('..\..\shaders\compiled\PostBloomExtractPS.cso')" Text="Missing PostBloomExtractPS.cso" />
     <Error Condition="!Exists('..\..\shaders\compiled\PostBloomBlurPS.cso')" Text="Missing PostBloomBlurPS.cso" />
     <Error Condition="!Exists('..\..\shaders\compiled\PostToneMapPS.cso')" Text="Missing PostToneMapPS.cso" />
+    <Error Condition="!Exists('..\..\shaders\compiled\PostFxaaToneMapPS.cso')" Text="Missing PostFxaaToneMapPS.cso" />
   </Target>
 </Project>
