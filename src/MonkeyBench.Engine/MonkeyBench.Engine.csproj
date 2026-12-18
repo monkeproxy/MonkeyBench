@@ -35,14 +35,40 @@
     <EmbeddedResource Include="..\..\shaders\compiled\SceneParticlePS.cso" Condition="Exists('..\..\shaders\compiled\SceneParticlePS.cso')">
       <LogicalName>MonkeyBench.Engine.Shaders.SceneParticlePS.cso</LogicalName>
     </EmbeddedResource>
+    <EmbeddedResource Include="..\..\shaders\compiled\ScenePbrVS.cso" Condition="Exists('..\..\shaders\compiled\ScenePbrVS.cso')">
+      <LogicalName>MonkeyBench.Engine.Shaders.ScenePbrVS.cso</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\shaders\compiled\SceneInstancedVS.cso" Condition="Exists('..\..\shaders\compiled\SceneInstancedVS.cso')">
+      <LogicalName>MonkeyBench.Engine.Shaders.SceneInstancedVS.cso</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\shaders\compiled\ScenePbrPS.cso" Condition="Exists('..\..\shaders\compiled\ScenePbrPS.cso')">
+      <LogicalName>MonkeyBench.Engine.Shaders.ScenePbrPS.cso</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\shaders\compiled\SceneShadowVS.cso" Condition="Exists('..\..\shaders\compiled\SceneShadowVS.cso')">
+      <LogicalName>MonkeyBench.Engine.Shaders.SceneShadowVS.cso</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\shaders\compiled\SceneShadowInstancedVS.cso" Condition="Exists('..\..\shaders\compiled\SceneShadowInstancedVS.cso')">
+      <LogicalName>MonkeyBench.Engine.Shaders.SceneShadowInstancedVS.cso</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\shaders\compiled\PostBloomExtractPS.cso" Condition="Exists('..\..\shaders\compiled\PostBloomExtractPS.cso')">
+      <LogicalName>MonkeyBench.Engine.Shaders.PostBloomExtractPS.cso</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\shaders\compiled\PostBloomBlurPS.cso" Condition="Exists('..\..\shaders\compiled\PostBloomBlurPS.cso')">
+      <LogicalName>MonkeyBench.Engine.Shaders.PostBloomBlurPS.cso</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\shaders\compiled\PostToneMapPS.cso" Condition="Exists('..\..\shaders\compiled\PostToneMapPS.cso')">
+      <LogicalName>MonkeyBench.Engine.Shaders.PostToneMapPS.cso</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 
   <Target Name="VerifyEngineShaders" BeforeTargets="CoreCompile" Condition="'$(RequireCompiledShaders)' == 'true'">
     <Error Condition="!Exists('..\..\shaders\compiled\SceneWorldVS.cso')" Text="Missing SceneWorldVS.cso" />
-    <Error Condition="!Exists('..\..\shaders\compiled\SceneWorldPS.cso')" Text="Missing SceneWorldPS.cso" />
-    <Error Condition="!Exists('..\..\shaders\compiled\SceneSkyVS.cso')" Text="Missing SceneSkyVS.cso" />
-    <Error Condition="!Exists('..\..\shaders\compiled\SceneSkyPS.cso')" Text="Missing SceneSkyPS.cso" />
-    <Error Condition="!Exists('..\..\shaders\compiled\SceneParticleVS.cso')" Text="Missing SceneParticleVS.cso" />
-    <Error Condition="!Exists('..\..\shaders\compiled\SceneParticlePS.cso')" Text="Missing SceneParticlePS.cso" />
+    <Error Condition="!Exists('..\..\shaders\compiled\ScenePbrPS.cso')" Text="Missing ScenePbrPS.cso" />
+    <Error Condition="!Exists('..\..\shaders\compiled\SceneInstancedVS.cso')" Text="Missing SceneInstancedVS.cso" />
+    <Error Condition="!Exists('..\..\shaders\compiled\SceneShadowVS.cso')" Text="Missing SceneShadowVS.cso" />
+    <Error Condition="!Exists('..\..\shaders\compiled\SceneShadowInstancedVS.cso')" Text="Missing SceneShadowInstancedVS.cso" />
+    <Error Condition="!Exists('..\..\shaders\compiled\PostBloomExtractPS.cso')" Text="Missing PostBloomExtractPS.cso" />
+    <Error Condition="!Exists('..\..\shaders\compiled\PostBloomBlurPS.cso')" Text="Missing PostBloomBlurPS.cso" />
+    <Error Condition="!Exists('..\..\shaders\compiled\PostToneMapPS.cso')" Text="Missing PostToneMapPS.cso" />
   </Target>
 </Project>

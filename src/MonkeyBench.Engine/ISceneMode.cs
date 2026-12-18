@@ -8,7 +8,7 @@ public interface ISceneMode : IDisposable
     TestMode Mode { get; }
     string? SubtleCornerTag { get; }
 
-    void Initialize(ID3D11Device device);
+    void Initialize(ID3D11Device device, ID3D11DeviceContext context, ulong adapterDedicatedVramBytes);
     void Update(double deltaSeconds, AppSettings settings, bool isRunning);
-    void Render(ID3D11DeviceContext context, int viewportWidth, int viewportHeight);
+    void Render(ID3D11DeviceContext context, OffscreenViewportTarget outputTarget);
 }

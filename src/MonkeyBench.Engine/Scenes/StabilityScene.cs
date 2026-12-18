@@ -24,7 +24,7 @@ public sealed class StabilityScene : ISceneMode
     public TestMode Mode => TestMode.Stability;
     public string? SubtleCornerTag => null;
 
-    public void Initialize(ID3D11Device device)
+    public void Initialize(ID3D11Device device, ID3D11DeviceContext context, ulong adapterDedicatedVramBytes)
     {
         _pipeline = new ScenePipeline();
         _pipeline.Initialize(device);
@@ -40,12 +40,16 @@ public sealed class StabilityScene : ISceneMode
         _elapsed += deltaSeconds;
     }
 
-    public void Render(ID3D11DeviceContext context, int viewportWidth, int viewportHeight)
+    public void Render(ID3D11DeviceContext context, OffscreenViewportTarget outputTarget)
     {
         if (_pipeline is null || _canyonMesh is null || _gridMesh is null || _beaconMesh is null)
         {
             return;
         }
+
+        outputTarget.BindAndClear(context, new Vortice.Mathematics.Color4(0.03f, 0.045f, 0.075f, 1.0f));
+        int viewportWidth = outputTarget.Width;
+        int viewportHeight = outputTarget.Height;
 
         float t = (float)_elapsed;
         float aspect = Math.Max(0.25f, viewportWidth / (float)Math.Max(1, viewportHeight));

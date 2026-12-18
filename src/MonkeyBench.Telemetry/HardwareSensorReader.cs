@@ -155,7 +155,7 @@ internal sealed class HardwareSensorReader : IDisposable
                             }
                             break;
 
-                        case SensorType.Power when name.Contains("Package", StringComparison.OrdinalIgnoreCase):
+                        case SensorType.Power when name.Contains("Package", StringComparison.OrdinalIgnoreCase) && val > 0.1f:
                             cpuPower = val;
                             break;
 
@@ -181,27 +181,27 @@ internal sealed class HardwareSensorReader : IDisposable
                             gpuLoad = gpuLoad.HasValue ? MathF.Max(gpuLoad.Value, val) : val;
                             break;
 
-                        case SensorType.Clock when name.Contains("Core", StringComparison.OrdinalIgnoreCase):
+                        case SensorType.Clock when name.Contains("Core", StringComparison.OrdinalIgnoreCase) && val > 50f:
                             gpuCoreClk = val;
                             break;
 
-                        case SensorType.Clock when name.Contains("Memory", StringComparison.OrdinalIgnoreCase):
+                        case SensorType.Clock when name.Contains("Memory", StringComparison.OrdinalIgnoreCase) && val > 50f:
                             gpuMemClk = val;
                             break;
 
-                        case SensorType.Temperature when name.Contains("Hot Spot", StringComparison.OrdinalIgnoreCase)
-                            || name.Contains("HotSpot", StringComparison.OrdinalIgnoreCase):
+                        case SensorType.Temperature when (name.Contains("Hot Spot", StringComparison.OrdinalIgnoreCase)
+                            || name.Contains("HotSpot", StringComparison.OrdinalIgnoreCase)) && val is > 5f and < 130f:
                             gpuHotSpot = val;
                             break;
 
-                        case SensorType.Temperature when name.Contains("Core", StringComparison.OrdinalIgnoreCase)
-                            || name.Contains("GPU", StringComparison.OrdinalIgnoreCase):
+                        case SensorType.Temperature when (name.Contains("Core", StringComparison.OrdinalIgnoreCase)
+                            || name.Contains("GPU", StringComparison.OrdinalIgnoreCase)) && val is > 5f and < 130f:
                             gpuTemp ??= val;
                             break;
 
-                        case SensorType.Power when name.Contains("Package", StringComparison.OrdinalIgnoreCase)
+                        case SensorType.Power when (name.Contains("Package", StringComparison.OrdinalIgnoreCase)
                             || name.Contains("Core", StringComparison.OrdinalIgnoreCase)
-                            || name.Contains("GPU", StringComparison.OrdinalIgnoreCase):
+                            || name.Contains("GPU", StringComparison.OrdinalIgnoreCase)) && val > 0.1f:
                             gpuPower ??= val;
                             break;
 

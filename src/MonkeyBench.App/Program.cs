@@ -67,7 +67,7 @@ internal static class Program
         imGuiRenderer.Initialize(gfx.Device, gfx.Context);
         window.EnableImGuiInput();
 
-        ISceneMode activeScene = CreateSceneForMode(settings.ActiveMode, gfx.Device);
+        ISceneMode activeScene = CreateSceneForMode(settings.ActiveMode, gfx);
 
         var dashboard = new DashboardUI(theme);
 
@@ -79,7 +79,7 @@ internal static class Program
 
             // Cleanly Dispose previous scene GPU/RAM resources BEFORE allocating the new mode
             activeScene.Dispose();
-            activeScene = CreateSceneForMode(newMode, gfx.Device);
+            activeScene = CreateSceneForMode(newMode, gfx);
             frameTracker.Reset();
         }
 
@@ -99,7 +99,7 @@ internal static class Program
             telemetry.SetVramProvider(gfx.QueryVramUsage);
             telemetry.SetActiveGpuName(gfx.ActiveAdapterInfo.Name);
             imGuiRenderer.Initialize(gfx.Device, gfx.Context);
-            activeScene = CreateSceneForMode(settings.ActiveMode, gfx.Device);
+            activeScene = CreateSceneForMode(settings.ActiveMode, gfx);
             frameTracker.Reset();
         }
 
@@ -168,9 +168,8 @@ internal static class Program
                 int targetH = Math.Max(64, (int)(dashboard.LastViewportHeight * scale));
                 viewportTarget.EnsureSize(gfx.Device, targetW, targetH);
 
-                // Render active 3D scene into offscreen viewport target
-                viewportTarget.BindAndClear(gfx.Context, new Color4(0.03f, 0.045f, 0.075f, 1.0f));
-                activeScene.Render(gfx.Context, viewportTarget.Width, viewportTarget.Height);
+                // Render active 3D scene (including multi-pass Shadow/Reflection/HDR Bloom) into viewportTarget
+                activeScene.Render(gfx.Context, viewportTarget);
                 imGuiRenderer.RegisterExternalSrv(viewportTarget.ShaderResourceNativePointer, viewportTarget.ShaderResourceView);
 
                 // Record FPS metrics and 1 Hz chart history
@@ -226,7 +225,7 @@ internal static class Program
         }
     }
 
-    private static ISceneMode CreateSceneForMode(TestMode mode, Vortice.Direct3D11.ID3D11Device device)
+    private static ISceneMode CreateSceneForMode(TestMode mode, Dx11GraphicsContext gfx)
     {
         ISceneMode scene = mode switch
         {
@@ -235,7 +234,7 @@ internal static class Program
             TestMode.Gaming => new GamingScene(),
             _ => new StabilityScene()
         };
-        scene.Initialize(device);
+        scene.Initialize(gfx.Device, gfx.Context, gfx.ActiveAdapterInfo.DedicatedVideoMemoryBytes);
         return scene;
     }
 

@@ -10,6 +10,7 @@ public sealed class BasicTelemetryService : IDisposable
     private readonly CancellationTokenSource _cts = new();
     private readonly Thread _workerThread;
     private readonly HardwareSensorReader _sensors = new();
+    private readonly AcpiThermalReader _acpiThermal = new();
     private readonly ThrottlingDetector _throttling = new();
 
     private volatile HardwareSnapshot _currentSnapshot = HardwareSnapshot.Empty;
@@ -112,7 +113,7 @@ public sealed class BasicTelemetryService : IDisposable
 
         float? cpuLoad = win32CpuLoad ?? sr.CpuLoadPercent;
         float? cpuClock = sr.CpuClockMhz ?? win32CpuClock;
-        float? cpuTemp = sr.CpuTempC;
+        float? cpuTemp = sr.CpuTempC ?? (includeSensors ? _acpiThermal.TryReadTemperatureCelsius() : null);
         if (cpuTemp.HasValue)
         {
             _cpuTempMin = _cpuTempMin.HasValue ? MathF.Min(_cpuTempMin.Value, cpuTemp.Value) : cpuTemp.Value;

@@ -15,6 +15,8 @@ public sealed class OffscreenViewportTarget : IDisposable
 
     public int Width { get; private set; }
     public int Height { get; private set; }
+    public ID3D11RenderTargetView? RenderTargetView => _rtv;
+    public ID3D11DepthStencilView? DepthStencilView => _dsv;
     public ID3D11ShaderResourceView? ShaderResourceView => _srv;
     public nint ShaderResourceNativePointer => _srv?.NativePointer ?? nint.Zero;
 

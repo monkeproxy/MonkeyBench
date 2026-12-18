@@ -463,7 +463,7 @@ public sealed unsafe class DashboardUI
             string cpuClock = hw.CpuClockMhz.HasValue ? $"{hw.CpuClockMhz.Value:0} MHz" : "Clock N/D";
             string cpuMinMax = (hw.CpuTempMinC.HasValue && hw.CpuTempMaxC.HasValue)
                 ? $"Mín {hw.CpuTempMinC:0}°  Máx {hw.CpuTempMaxC:0}°"
-                : "Temp N/D (Admin)";
+                : "Temp N/D (PawnIO)";
             TextColoredUnformatted(ThemeManager.TextMuted, $"{cpuClock}  |  {cpuMinMax}");
             ImGui.PopFont();
             EndMetricCard();
