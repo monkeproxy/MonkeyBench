@@ -46,6 +46,13 @@
     </EmbeddedResource>
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="..\..\Assets\Scenes\Stability\**\*" Link="Assets\Scenes\Stability\%(RecursiveDir)%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+
   <Target Name="VerifyAppShaders" BeforeTargets="CoreCompile" Condition="'$(RequireCompiledShaders)' == 'true'">
     <Error Condition="!Exists('..\..\shaders\compiled\ImGuiVS.cso')" Text="Missing compiled shader ImGuiVS.cso. Run scripts/compile-shaders.ps1 first." />
     <Error Condition="!Exists('..\..\shaders\compiled\ImGuiPS.cso')" Text="Missing compiled shader ImGuiPS.cso. Run scripts/compile-shaders.ps1 first." />

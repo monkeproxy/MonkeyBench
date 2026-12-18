@@ -110,6 +110,7 @@ public sealed unsafe class PbrScenePipeline : IDisposable
     private ID3D11VertexShader _pbrVs = null!;
     private ID3D11VertexShader _instancedVs = null!;
     private ID3D11PixelShader _pbrPs = null!;
+    private ID3D11PixelShader _neonPbrPs = null!;
     private ID3D11InputLayout _pbrLayout = null!;
     private ID3D11InputLayout _instancedLayout = null!;
     private ID3D11Buffer _pbrCb = null!;
@@ -126,6 +127,7 @@ public sealed unsafe class PbrScenePipeline : IDisposable
     // Sky & Particle shaders
     private ID3D11VertexShader _skyVs = null!;
     private ID3D11PixelShader _skyPs = null!;
+    private ID3D11PixelShader _neonSkyPs = null!;
     private ID3D11Buffer _skyCb = null!;
     private ID3D11VertexShader _particleVs = null!;
     private ID3D11PixelShader _particlePs = null!;
@@ -138,6 +140,7 @@ public sealed unsafe class PbrScenePipeline : IDisposable
     private ID3D11PixelShader _bloomExtractPs = null!;
     private ID3D11PixelShader _bloomBlurPs = null!;
     private ID3D11PixelShader _toneMapPs = null!;
+    private ID3D11PixelShader _fxaaToneMapPs = null!;
     private ID3D11Buffer _postCb = null!;
 
     private ID3D11Texture2D? _hdrColorTex;
@@ -179,7 +182,7 @@ public sealed unsafe class PbrScenePipeline : IDisposable
 
     private bool _disposed;
 
-    public void Initialize(ID3D11Device device, int shadowMapSize = 2048)
+    public void Initialize(ID3D11Device device, int shadowMapSize = 2048, bool allocateShadow = true, bool allocateReflection = true)
     {
         _device = device;
         var asm = typeof(PbrScenePipeline).Assembly;
@@ -187,9 +190,11 @@ public sealed unsafe class PbrScenePipeline : IDisposable
         byte[] pbrVs = EmbeddedShaderLoader.LoadRequired(asm, "MonkeyBench.Engine.Shaders.ScenePbrVS.cso");
         byte[] instVs = EmbeddedShaderLoader.LoadRequired(asm, "MonkeyBench.Engine.Shaders.SceneInstancedVS.cso");
         byte[] pbrPs = EmbeddedShaderLoader.LoadRequired(asm, "MonkeyBench.Engine.Shaders.ScenePbrPS.cso");
+        byte[] neonPbrPs = EmbeddedShaderLoader.LoadRequired(asm, "MonkeyBench.Engine.Shaders.SceneNeonPbrPS.cso");
         _pbrVs = device.CreateVertexShader(pbrVs);
         _instancedVs = device.CreateVertexShader(instVs);
         _pbrPs = device.CreatePixelShader(pbrPs);
+        _neonPbrPs = device.CreatePixelShader(neonPbrPs);
 
         _pbrLayout = device.CreateInputLayout(
         [
@@ -222,8 +227,10 @@ public sealed unsafe class PbrScenePipeline : IDisposable
 
         byte[] skyVs = EmbeddedShaderLoader.LoadRequired(asm, "MonkeyBench.Engine.Shaders.SceneSkyVS.cso");
         byte[] skyPs = EmbeddedShaderLoader.LoadRequired(asm, "MonkeyBench.Engine.Shaders.SceneSkyPS.cso");
+        byte[] neonSkyPs = EmbeddedShaderLoader.LoadRequired(asm, "MonkeyBench.Engine.Shaders.SceneNeonSkyPS.cso");
         _skyVs = device.CreateVertexShader(skyVs);
         _skyPs = device.CreatePixelShader(skyPs);
+        _neonSkyPs = device.CreatePixelShader(neonSkyPs);
         _skyCb = device.CreateBuffer((uint)sizeof(SkyConstants), BindFlags.ConstantBuffer, ResourceUsage.Dynamic, CpuAccessFlags.Write);
 
         byte[] partVs = EmbeddedShaderLoader.LoadRequired(asm, "MonkeyBench.Engine.Shaders.SceneParticleVS.cso");
@@ -241,6 +248,7 @@ public sealed unsafe class PbrScenePipeline : IDisposable
         _bloomExtractPs = device.CreatePixelShader(EmbeddedShaderLoader.LoadRequired(asm, "MonkeyBench.Engine.Shaders.PostBloomExtractPS.cso"));
         _bloomBlurPs = device.CreatePixelShader(EmbeddedShaderLoader.LoadRequired(asm, "MonkeyBench.Engine.Shaders.PostBloomBlurPS.cso"));
         _toneMapPs = device.CreatePixelShader(EmbeddedShaderLoader.LoadRequired(asm, "MonkeyBench.Engine.Shaders.PostToneMapPS.cso"));
+        _fxaaToneMapPs = device.CreatePixelShader(EmbeddedShaderLoader.LoadRequired(asm, "MonkeyBench.Engine.Shaders.PostFxaaToneMapPS.cso"));
         _postCb = device.CreateBuffer((uint)sizeof(PostConstants), BindFlags.ConstantBuffer, ResourceUsage.Dynamic, CpuAccessFlags.Write);
 
         _anisoSampler = device.CreateSamplerState(new SamplerDescription
@@ -334,8 +342,15 @@ public sealed unsafe class PbrScenePipeline : IDisposable
         };
         _blendAdditive = device.CreateBlendState(addDesc);
 
-        EnsureShadowMap(shadowMapSize);
-        EnsureReflectionTarget(960, 540);
+        if (allocateShadow && shadowMapSize > 0)
+        {
+            EnsureShadowMap(shadowMapSize);
+        }
+
+        if (allocateReflection)
+        {
+            EnsureReflectionTarget(960, 540);
+        }
     }
 
     public void EnsureShadowMap(int size)
@@ -463,12 +478,35 @@ public sealed unsafe class PbrScenePipeline : IDisposable
     }
 
     public void BeginReflectionPass(ID3D11DeviceContext ctx)
+        => BeginReflectionPass(ctx, new Color4(0.15f, 0.25f, 0.38f, 1f));
+
+    public void BeginReflectionPass(ID3D11DeviceContext ctx, Color4 clearColor)
     {
         UnbindAllPsSrvs(ctx);
         ctx.OMSetRenderTargets(_reflRtv!, _reflDsv);
         ctx.RSSetViewport(new Viewport(0, 0, _reflW, _reflH, 0f, 1f));
-        ctx.ClearRenderTargetView(_reflRtv!, new Color4(0.15f, 0.25f, 0.38f, 1f));
+        ctx.ClearRenderTargetView(_reflRtv!, clearColor);
         ctx.ClearDepthStencilView(_reflDsv!, DepthStencilClearFlags.Depth | DepthStencilClearFlags.Stencil, 1f, 0);
+    }
+
+    public void BeginDirectPass(ID3D11DeviceContext ctx, OffscreenViewportTarget outputTarget, Color4 clearColor)
+    {
+        UnbindAllPsSrvs(ctx);
+        outputTarget.BindAndClear(ctx, clearColor);
+    }
+
+    public void ReleaseOptionalPostTargets()
+    {
+        ReleaseHdrTargets();
+        _reflDsv?.Dispose(); _reflDepthTex?.Dispose();
+        _reflSrv?.Dispose(); _reflRtv?.Dispose(); _reflColorTex?.Dispose();
+        _reflDsv = null; _reflDepthTex = null;
+        _reflSrv = null; _reflRtv = null; _reflColorTex = null;
+        _reflW = 0; _reflH = 0;
+
+        _shadowSrv?.Dispose(); _shadowDsv?.Dispose(); _shadowTex?.Dispose();
+        _shadowSrv = null; _shadowDsv = null; _shadowTex = null;
+        ShadowMapSize = 0;
     }
 
     public void BeginHdrPass(ID3D11DeviceContext ctx, int width, int height)
@@ -482,6 +520,12 @@ public sealed unsafe class PbrScenePipeline : IDisposable
     }
 
     public void DrawSky(ID3D11DeviceContext ctx, in SkyConstants sky)
+        => DrawSkyInternal(ctx, sky, _skyPs);
+
+    public void DrawNeonSky(ID3D11DeviceContext ctx, in SkyConstants sky)
+        => DrawSkyInternal(ctx, sky, _neonSkyPs);
+
+    private void DrawSkyInternal(ID3D11DeviceContext ctx, in SkyConstants sky, ID3D11PixelShader pixelShader)
     {
         MappedSubresource map = ctx.Map(_skyCb, 0, MapMode.WriteDiscard, Vortice.Direct3D11.MapFlags.None);
         try { *(SkyConstants*)map.DataPointer = sky; }
@@ -493,9 +537,31 @@ public sealed unsafe class PbrScenePipeline : IDisposable
         ctx.IASetInputLayout(null!);
         ctx.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
         ctx.VSSetShader(_skyVs);
-        ctx.PSSetShader(_skyPs);
+        ctx.PSSetShader(pixelShader);
         ctx.PSSetConstantBuffer(0, _skyCb);
         ctx.Draw(3, 0);
+    }
+
+    public void BeginNeonPbrPass(ID3D11DeviceContext ctx, bool bindReflection = true)
+    {
+        ctx.OMSetBlendState(_blendOpaque, new Color4(0, 0, 0, 0), uint.MaxValue);
+        ctx.OMSetDepthStencilState(_depthDefault);
+        ctx.RSSetState(_rasterDefault);
+        ctx.PSSetShader(_neonPbrPs);
+        ctx.VSSetConstantBuffer(0, _pbrCb);
+        ctx.PSSetConstantBuffer(0, _pbrCb);
+        ctx.PSSetSampler(0, _anisoSampler);
+        ctx.PSSetSampler(1, _shadowSampler);
+        ctx.PSSetSampler(2, _clampSampler);
+        ctx.PSSetShaderResource(3, _shadowSrv!);
+        if (bindReflection && _reflSrv is not null)
+        {
+            ctx.PSSetShaderResource(4, _reflSrv);
+        }
+        else
+        {
+            ctx.PSSetShaderResource(4, null!);
+        }
     }
 
     public void BeginPbrPass(ID3D11DeviceContext ctx, bool bindReflection = true)
@@ -667,6 +733,74 @@ public sealed unsafe class PbrScenePipeline : IDisposable
         UnbindAllPsSrvs(ctx);
     }
 
+    public void ExecuteHdrBloomAndFxaaToneMap(
+        ID3D11DeviceContext ctx,
+        OffscreenViewportTarget outputTarget,
+        float bloomThreshold,
+        float bloomIntensity,
+        float exposure,
+        float vignette,
+        int blurIterations,
+        float fxaaStrength)
+    {
+        if (outputTarget.RenderTargetView is null) return;
+
+        ctx.OMSetBlendState(_blendOpaque, new Color4(0, 0, 0, 0), uint.MaxValue);
+        ctx.OMSetDepthStencilState(_depthDisabled);
+        ctx.RSSetState(_rasterDefault);
+        ctx.IASetInputLayout(null!);
+        ctx.IASetPrimitiveTopology(PrimitiveTopology.TriangleList);
+        ctx.VSSetShader(_skyVs);
+        ctx.PSSetSampler(0, _clampSampler);
+        ctx.PSSetConstantBuffer(0, _postCb);
+
+        // 1. Bright-pass extract -> BloomA
+        UnbindAllPsSrvs(ctx);
+        ctx.OMSetRenderTargets(_bloomARtv!, null);
+        ctx.RSSetViewport(new Viewport(0, 0, _bloomW, _bloomH, 0f, 1f));
+        UpdatePostCb(ctx, new Vector4(bloomThreshold, bloomIntensity, exposure, vignette), Vector4.Zero);
+        ctx.PSSetShader(_bloomExtractPs);
+        ctx.PSSetShaderResource(0, _hdrSrv!);
+        ctx.Draw(3, 0);
+
+        // 2. Multi-pass separable Gaussian blur (H + V ping-pong)
+        float tx = 1.0f / _bloomW;
+        float ty = 1.0f / _bloomH;
+        ctx.PSSetShader(_bloomBlurPs);
+
+        for (int i = 0; i < Math.Clamp(blurIterations, 1, 5); i++)
+        {
+            float spread = 1.0f + i * 0.65f;
+
+            UnbindAllPsSrvs(ctx);
+            ctx.OMSetRenderTargets(_bloomBRtv!, null);
+            UpdatePostCb(ctx, new Vector4(bloomThreshold, bloomIntensity, exposure, vignette), new Vector4(tx * spread, 0f, 0f, 0f));
+            ctx.PSSetShaderResource(0, _bloomASrv!);
+            ctx.Draw(3, 0);
+
+            UnbindAllPsSrvs(ctx);
+            ctx.OMSetRenderTargets(_bloomARtv!, null);
+            UpdatePostCb(ctx, new Vector4(bloomThreshold, bloomIntensity, exposure, vignette), new Vector4(0f, ty * spread, 0f, 0f));
+            ctx.PSSetShaderResource(0, _bloomBSrv!);
+            ctx.Draw(3, 0);
+        }
+
+        // 3. ACES Filmic Tone Mapping + Bloom + FXAA -> final viewport target
+        UnbindAllPsSrvs(ctx);
+        ctx.OMSetRenderTargets(outputTarget.RenderTargetView, null);
+        ctx.RSSetViewport(new Viewport(0, 0, outputTarget.Width, outputTarget.Height, 0f, 1f));
+        UpdatePostCb(
+            ctx,
+            new Vector4(bloomThreshold, bloomIntensity, exposure, vignette),
+            new Vector4(1.0f / Math.Max(1, outputTarget.Width), 1.0f / Math.Max(1, outputTarget.Height), fxaaStrength, 0f));
+        ctx.PSSetShader(_fxaaToneMapPs);
+        ctx.PSSetShaderResource(0, _hdrSrv!);
+        ctx.PSSetShaderResource(1, _bloomASrv!);
+        ctx.Draw(3, 0);
+
+        UnbindAllPsSrvs(ctx);
+    }
+
     private void UpdateShadowCb(ID3D11DeviceContext ctx, in Matrix4x4 lightViewProj, in Matrix4x4 world, float time)
     {
         MappedSubresource map = ctx.Map(_shadowCb, 0, MapMode.WriteDiscard, Vortice.Direct3D11.MapFlags.None);
@@ -749,10 +883,10 @@ public sealed unsafe class PbrScenePipeline : IDisposable
         _rasterShadow?.Dispose(); _rasterDefault?.Dispose();
         _clampSampler?.Dispose(); _shadowSampler?.Dispose(); _anisoSampler?.Dispose();
 
-        _postCb?.Dispose(); _toneMapPs?.Dispose(); _bloomBlurPs?.Dispose(); _bloomExtractPs?.Dispose();
+        _postCb?.Dispose(); _fxaaToneMapPs?.Dispose(); _toneMapPs?.Dispose(); _bloomBlurPs?.Dispose(); _bloomExtractPs?.Dispose();
         _particleVb?.Dispose(); _particleCb?.Dispose(); _particleLayout?.Dispose(); _particlePs?.Dispose(); _particleVs?.Dispose();
-        _skyCb?.Dispose(); _skyPs?.Dispose(); _skyVs?.Dispose();
+        _skyCb?.Dispose(); _neonSkyPs?.Dispose(); _skyPs?.Dispose(); _skyVs?.Dispose();
         _shadowCb?.Dispose(); _shadowInstancedVs?.Dispose(); _shadowVs?.Dispose();
-        _pbrCb?.Dispose(); _instancedLayout?.Dispose(); _pbrLayout?.Dispose(); _pbrPs?.Dispose(); _instancedVs?.Dispose(); _pbrVs?.Dispose();
+        _pbrCb?.Dispose(); _instancedLayout?.Dispose(); _pbrLayout?.Dispose(); _neonPbrPs?.Dispose(); _pbrPs?.Dispose(); _instancedVs?.Dispose(); _pbrVs?.Dispose();
     }
 }

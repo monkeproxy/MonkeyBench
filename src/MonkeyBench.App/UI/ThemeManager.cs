@@ -89,6 +89,9 @@ public sealed unsafe class ThemeManager : IDisposable
         style.FrameRounding = 6f;
         style.PopupRounding = 8f;
         style.GrabRounding = 4f;
+        style.ScrollbarSize = 8f;
+        style.ScrollbarRounding = 4f;
+        style.SelectableTextAlign = new Vector2(0f, 0.5f);
         style.WindowBorderSize = 0f;
         style.ChildBorderSize = 1f;
         style.FrameBorderSize = 1f;
@@ -116,6 +119,10 @@ public sealed unsafe class ThemeManager : IDisposable
         colors[(int)ImGuiCol.SliderGrabActive] = AccentCyan;
         colors[(int)ImGuiCol.CheckMark] = AccentCyan;
         colors[(int)ImGuiCol.PlotHistogram] = AccentBlue;
+        colors[(int)ImGuiCol.ScrollbarBg] = Hex(0x111722);
+        colors[(int)ImGuiCol.ScrollbarGrab] = Hex(0x2E3B50);
+        colors[(int)ImGuiCol.ScrollbarGrabHovered] = Hex(0x3E506C);
+        colors[(int)ImGuiCol.ScrollbarGrabActive] = AccentCyan;
     }
 
     private static void ApplyImPlotStyle()

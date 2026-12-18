@@ -185,9 +185,12 @@ public sealed unsafe class Win32Window : IDisposable
     public bool IsMinimized { get; private set; }
     public bool ShouldClose { get; private set; }
 
+    public const int MinWindowWidth = 1092;
+    public const int MinWindowHeight = 614;
+
     public event Action<int, int>? Resized;
 
-    public Win32Window(string title, int preferredWidth = 1320, int preferredHeight = 736)
+    public Win32Window(string title, int preferredWidth = MinWindowWidth, int preferredHeight = MinWindowHeight)
     {
         _hInstance = GetModuleHandleW(null);
         _wndProcDelegate = WndProc;
@@ -212,19 +215,17 @@ public sealed unsafe class Win32Window : IDisposable
             throw new InvalidOperationException($"RegisterClassExW failed (Win32 error {Marshal.GetLastWin32Error()}).");
         }
 
-        // Fit comfortably inside the monitor work area (great for 1366x768 benches).
-        int x = 40;
-        int y = 30;
-        int w = preferredWidth;
-        int h = preferredHeight;
+        // Start at 1092x614 (16:9, minimum enforced size) and center inside the monitor work area.
+        int x = 0;
+        int y = 0;
+        int w = Math.Max(MinWindowWidth, preferredWidth);
+        int h = Math.Max(MinWindowHeight, preferredHeight);
 
         Rect workArea = default;
         if (SystemParametersInfoW(SpiGetWorkArea, 0, ref workArea, 0))
         {
             int workW = workArea.Right - workArea.Left;
             int workH = workArea.Bottom - workArea.Top;
-            w = Math.Min(preferredWidth, Math.Max(960, workW - 24));
-            h = Math.Min(preferredHeight, Math.Max(640, workH - 24));
             x = workArea.Left + Math.Max(0, (workW - w) / 2);
             y = workArea.Top + Math.Max(0, (workH - h) / 2);
         }
@@ -307,8 +308,8 @@ public sealed unsafe class Win32Window : IDisposable
             case WmGetMinMaxInfo:
             {
                 var info = (MinMaxInfo*)lParam;
-                info->MinTrackSize.X = 1024;
-                info->MinTrackSize.Y = 640;
+                info->MinTrackSize.X = MinWindowWidth;
+                info->MinTrackSize.Y = MinWindowHeight;
                 return nint.Zero;
             }
 
