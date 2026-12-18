@@ -15,6 +15,7 @@ bld/
 [Ll]ogs/
 publish/
 artifacts/
+dist/
 
 # Compiled shaders generated at build time
 *.cso

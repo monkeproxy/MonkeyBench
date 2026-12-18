@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <RootNamespace>MonkeyBench.Engine</RootNamespace>
+    <AssemblyName>MonkeyBench.Engine</AssemblyName>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Platforms>x64;AnyCPU</Platforms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MonkeyBench.Core\MonkeyBench.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
+    <PackageReference Include="Vortice.DXGI" Version="3.8.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\shaders\compiled\SceneBasicVS.cso" Condition="Exists('..\..\shaders\compiled\SceneBasicVS.cso')">
+      <LogicalName>MonkeyBench.Engine.Shaders.SceneBasicVS.cso</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\shaders\compiled\SceneBasicPS.cso" Condition="Exists('..\..\shaders\compiled\SceneBasicPS.cso')">
+      <LogicalName>MonkeyBench.Engine.Shaders.SceneBasicPS.cso</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <Target Name="VerifyEngineShaders" BeforeTargets="CoreCompile" Condition="'$(RequireCompiledShaders)' == 'true'">
+    <Error Condition="!Exists('..\..\shaders\compiled\SceneBasicVS.cso')" Text="Missing compiled shader SceneBasicVS.cso. Run scripts/compile-shaders.ps1 first." />
+    <Error Condition="!Exists('..\..\shaders\compiled\SceneBasicPS.cso')" Text="Missing compiled shader SceneBasicPS.cso. Run scripts/compile-shaders.ps1 first." />
+  </Target>
+</Project>

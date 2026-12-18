@@ -1,0 +1,108 @@
+name: Build and Release MonkeyBench
+
+on:
+  push:
+    branches:
+      - 'preview/**'
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-win-x64:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Precompile HLSL shaders (.hlsl -> .cso) via fxc.exe
+        shell: pwsh
+        run: ./scripts/compile-shaders.ps1
+
+      - name: Run unit tests
+        shell: pwsh
+        run: dotnet test tests/MonkeyBench.Core.Tests/MonkeyBench.Core.Tests.csproj -c Release --verbosity normal
+
+      - name: Determine package version label
+        id: version
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "release") {
+            $tag = "${{ github.event.release.tag_name }}"
+            $label = $tag
+            $isRelease = "true"
+          } elseif ("${{ github.ref_name }}" -like "preview/*") {
+            $ver = "${{ github.ref_name }}".Replace("preview/", "")
+            $label = "$ver-preview"
+            $isRelease = "false"
+          } else {
+            $label = "v1.0.0-dev"
+            $isRelease = "false"
+          }
+          echo "label=$label" >> $env:GITHUB_OUTPUT
+          echo "is_release=$isRelease" >> $env:GITHUB_OUTPUT
+
+      - name: Publish self-contained win-x64 portable folder
+        shell: pwsh
+        run: |
+          $folderName = "MonkeyBench-${{ steps.version.outputs.label }}-win-x64"
+          $publishDir = "dist/$folderName"
+          dotnet publish src/MonkeyBench.App/MonkeyBench.App.csproj `
+            -c Release `
+            -r win-x64 `
+            --self-contained true `
+            -p:RequireCompiledShaders=true `
+            -p:PublishSingleFile=false `
+            -p:DebugType=none `
+            -p:DebugSymbols=false `
+            -o $publishDir
+
+          # Remove any stray PDBs and copy GPL-3.0 license + README into the portable folder
+          Get-ChildItem -Path $publishDir -Filter "*.pdb" -Recurse -ErrorAction SilentlyContinue | Remove-Item -Force
+          Copy-Item LICENSE -Destination $publishDir
+          Copy-Item README.md -Destination $publishDir
+
+          # Verify zero d3dcompiler_47.dll shipped or accidentally required
+          $d3dcomp = Get-ChildItem -Path $publishDir -Filter "d3dcompiler*.dll" -Recurse -ErrorAction SilentlyContinue
+          if ($d3dcomp) {
+            throw "Unexpected d3dcompiler DLL found in portable package: $($d3dcomp.FullName)"
+          }
+
+          $zipName = "MonkeyBench-${{ steps.version.outputs.label }}-win-x64-portable.zip"
+          $zipPath = "dist/$zipName"
+          Compress-Archive -Path $publishDir -DestinationPath $zipPath -CompressionLevel Optimal
+
+          $hash = (Get-FileHash -Path $zipPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $zipName" | Out-File -FilePath "dist/SHA256SUMS.txt" -Encoding ascii
+
+          Get-Item $zipPath | Format-Table Name, Length
+          Get-Content "dist/SHA256SUMS.txt"
+
+      - name: Upload portable zip artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MonkeyBench-${{ steps.version.outputs.label }}-win-x64-portable
+          path: |
+            dist/MonkeyBench-*-win-x64-portable.zip
+            dist/SHA256SUMS.txt
+          retention-days: 14
+
+      - name: Attach portable zip automatically to GitHub Release Assets
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ github.event.release.tag_name }}" `
+            dist/MonkeyBench-*-win-x64-portable.zip `
+            dist/SHA256SUMS.txt `
+            --clobber
