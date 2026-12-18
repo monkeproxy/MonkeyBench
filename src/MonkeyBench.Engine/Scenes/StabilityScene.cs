@@ -65,7 +65,7 @@ public sealed class StabilityScene : ISceneMode
         (+10.15f, 0.82f, 1.12f)
     ];
 
-    private RenderDensity _activeDensity = RenderDensity.Standard;
+    private RenderDensity _activeDensity = RenderDensity.Low;
     private bool _assetsLoaded;
     private double _elapsed;
     private bool _disposed;
@@ -91,7 +91,7 @@ public sealed class StabilityScene : ISceneMode
         }
 
         LoadModelsOnce();
-        ApplyQualityTier(RenderDensity.Standard);
+        ApplyQualityTier(RenderDensity.Low);
     }
 
     public void Update(double deltaSeconds, AppSettings settings, bool isRunning)

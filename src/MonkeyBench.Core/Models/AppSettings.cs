@@ -18,7 +18,7 @@ public sealed class AppSettings
             ? FpsLimitMode.Limit30
             : value;
     }
-    public RenderDensity Density { get; set; } = RenderDensity.Standard;
+    public RenderDensity Density { get; set; } = RenderDensity.Low;
     public GamingSubcycleMode GamingSubcycle { get; set; } = GamingSubcycleMode.Auto;
     public int SelectedGpuIndex { get; set; }
 
@@ -41,7 +41,7 @@ public sealed class AppSettings
             _ => FpsLimitMode.Limit30
         };
 
-        Density = RenderDensity.Standard;
+        Density = mode == TestMode.Stability ? RenderDensity.Low : RenderDensity.Standard;
         RenderScalePercent = 100;
     }
 

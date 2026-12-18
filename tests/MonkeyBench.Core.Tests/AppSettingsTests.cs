@@ -13,12 +13,15 @@ public sealed class AppSettingsTests
         settings.SetMode(TestMode.Stability);
         Assert.Equal(FpsLimitMode.Limit30, settings.FpsLimit);
         Assert.Equal(100, settings.RenderScalePercent);
+        Assert.Equal(RenderDensity.Low, settings.Density);
 
         settings.SetMode(TestMode.Performance);
         Assert.Equal(FpsLimitMode.Limit60, settings.FpsLimit);
+        Assert.Equal(RenderDensity.Standard, settings.Density);
 
         settings.SetMode(TestMode.Gaming);
         Assert.Equal(FpsLimitMode.Unlimited, settings.FpsLimit);
+        Assert.Equal(RenderDensity.Standard, settings.Density);
     }
 
     [Fact]

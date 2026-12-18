@@ -77,6 +77,11 @@ internal static class Program
 
         void SwitchScene(TestMode newMode)
         {
+            if (timer.State != SessionRunState.Stopped)
+            {
+                return;
+            }
+
             settings.SetMode(newMode);
             // Immediately release auxiliary CPU/RAM workloads when leaving Stability mode
             auxWorkload.Apply(settings.ActiveMode, settings.CpuAuxLoad, settings.RamTestEnabled, timer.State == SessionRunState.Running);
@@ -133,13 +138,6 @@ internal static class Program
             telemetry.ResetSessionStats();
             history.Clear();
             needsIdleSceneRedraw = true;
-        };
-        dashboard.ResetTimerRequested += () =>
-        {
-            timer.Reset();
-            frameTracker.Reset();
-            telemetry.ResetSessionStats();
-            history.Clear();
         };
 
         window.Resized += (w, h) =>

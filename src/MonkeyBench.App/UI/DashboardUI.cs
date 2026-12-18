@@ -1,6 +1,5 @@
 using System.Numerics;
 using Hexa.NET.ImGui;
-using Hexa.NET.ImPlot;
 using MonkeyBench.Core.Models;
 using MonkeyBench.Core.Services;
 
@@ -8,9 +7,7 @@ namespace MonkeyBench.App.UI;
 
 public sealed unsafe class DashboardUI
 {
-    private const float TopBarSingleRowHeight = 46f;
-    private const float TopBarCompactHeight = 80f;
-    private const float TopBarCompactBreakpoint = 1020f;
+    private const float TopBarZoneHeight = 48f;
     private const float FooterHeight = 30f;
     private const float SidebarWidthNormal = 310f;
     private const float SidebarWidthCompact = 278f;
@@ -26,7 +23,6 @@ public sealed unsafe class DashboardUI
     public event Action? StartRequested;
     public event Action? PauseRequested;
     public event Action? StopRequested;
-    public event Action? ResetTimerRequested;
 
     public DashboardUI(ThemeManager theme)
     {
@@ -66,15 +62,14 @@ public sealed unsafe class DashboardUI
 
         if (ImGui.Begin("##RootLayout", rootFlags))
         {
-            float topBarHeight = windowWidth < TopBarCompactBreakpoint ? TopBarCompactHeight : TopBarSingleRowHeight;
             float sidebarWidth = windowWidth < 920 ? SidebarWidthCompact : SidebarWidthNormal;
 
-            RenderTopBar(windowWidth, topBarHeight, settings, timer, adapters, activeAdapter);
+            RenderTopBar(windowWidth, TopBarZoneHeight, settings, timer, adapters, activeAdapter);
 
-            float middleHeight = Math.Max(200f, windowHeight - topBarHeight - FooterHeight);
+            float middleHeight = Math.Max(200f, windowHeight - TopBarZoneHeight - FooterHeight);
             float viewportWidth = Math.Max(240f, windowWidth - sidebarWidth);
 
-            RenderLeftSidebar(sidebarWidth, middleHeight, timer, frameMetrics, hw, auxStatus, history);
+            RenderLeftSidebar(sidebarWidth, middleHeight, settings, timer, frameMetrics, hw, auxStatus);
             ImGui.SameLine(0f, 0f);
             RenderViewportZone(viewportWidth, middleHeight, timer.State, viewportSrvPtr, subtleViewportTag);
 
@@ -93,243 +88,325 @@ public sealed unsafe class DashboardUI
         IReadOnlyList<GpuAdapterInfo> adapters,
         GpuAdapterInfo activeAdapter)
     {
-        bool compactTwoRows = width < TopBarCompactBreakpoint;
-        ImGui.PushStyleColor(ImGuiCol.ChildBg, ThemeManager.BgTopBar);
-        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10f, compactTwoRows ? 6f : 8f));
-        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(6f, compactTwoRows ? 6f : 0f));
+        const float outerMargin = 3f;
+        const float controlH = 28f;
+        float cardW = Math.Max(200f, width - outerMargin * 2f);
+        float cardH = Math.Max(36f, height - outerMargin * 2f);
+        float innerPadY = MathF.Max(2f, (cardH - controlH) * 0.5f);
 
-        if (ImGui.BeginChild("##TopBar", new Vector2(width, height), ImGuiChildFlags.None,
+        ImGui.PushStyleColor(ImGuiCol.ChildBg, ThemeManager.BgWindow);
+        ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, Vector2.Zero);
+        ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, Vector2.Zero);
+
+        if (ImGui.BeginChild("##TopBarZone", new Vector2(width, height), ImGuiChildFlags.None,
             ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
         {
-            // Segmented mode pill tray
-            ImDrawListPtr topDl = ImGui.GetWindowDrawList();
-            Vector2 trayMin = ImGui.GetCursorScreenPos() - new Vector2(3f, 2f);
+            // Exact 3px outer margin on all four edges (left, right, top, bottom)
+            ImGui.SetCursorPos(new Vector2(outerMargin, outerMargin));
 
-            RenderModeButton("Estabilidade", TestMode.Stability, settings.ActiveMode);
-            ImGui.SameLine(0f, 4f);
-            RenderModeButton("Desempenho", TestMode.Performance, settings.ActiveMode);
-            ImGui.SameLine(0f, 4f);
-            RenderModeButton("Gaming", TestMode.Gaming, settings.ActiveMode);
+            // Floating rounded card slightly lighter than the general window background
+            ImGui.PushStyleColor(ImGuiCol.ChildBg, ThemeManager.Hex(0x1B2230));
+            ImGui.PushStyleColor(ImGuiCol.Border, ThemeManager.Hex(0x2B3648));
+            ImGui.PushStyleVar(ImGuiStyleVar.ChildRounding, 8f);
+            ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(10f, innerPadY));
+            ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(6f, 0f));
+            ImGui.PushStyleVar(ImGuiStyleVar.FramePadding, new Vector2(10f, 6.5f));
 
-            Vector2 trayMax = new(ImGui.GetItemRectMax().X + 3f, ImGui.GetItemRectMax().Y + 2f);
-            topDl.AddRect(trayMin, trayMax, ThemeManager.HexU32(0x283344), 7f);
-
-            // Contextual auxiliary workload toggles (ONLY visible in Stability mode)
-            if (settings.ActiveMode == TestMode.Stability)
+            if (ImGui.BeginChild("##TopBarCard", new Vector2(cardW, cardH), ImGuiChildFlags.Borders,
+                ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse))
             {
-                ImGui.SameLine(0f, 12f);
-                Vector2 sepPos = ImGui.GetCursorScreenPos();
-                topDl.AddLine(new Vector2(sepPos.X - 6f, sepPos.Y + 3f), new Vector2(sepPos.X - 6f, sepPos.Y + 25f), ThemeManager.HexU32(0x263040));
+                // Standardized font across both combo boxes and their dropdown lists
+                ImGui.PushFont(_theme.FontRegular, 13.5f);
 
-                string cpuLabel = settings.CpuAuxLoad switch
-                {
-                    CpuAuxLoadLevel.Medium => "Carga CPU: Média",
-                    CpuAuxLoadLevel.High => "Carga CPU: Alta",
-                    _ => "Carga CPU: Off"
-                };
+                // Compute exact content widths so combo dropdowns show all options comfortably
+                const float itemH = 26f;
+                const float itemGapY = 6f;
+                const float scrollbarSpace = 18f;
 
-                bool cpuActive = settings.CpuAuxLoad != CpuAuxLoadLevel.Off;
-                if (cpuActive)
+                float maxModeTextW = MathF.Max(
+                    ImGui.CalcTextSize(FormatModeLabel(TestMode.Stability)).X,
+                    MathF.Max(
+                        ImGui.CalcTextSize(FormatModeLabel(TestMode.Performance)).X,
+                        ImGui.CalcTextSize(FormatModeLabel(TestMode.Gaming)).X));
+                float modeComboW = MathF.Max(160f, maxModeTextW + 52f);
+                float modeListW = MathF.Max(modeComboW - 12f, maxModeTextW + scrollbarSpace + 18f);
+                float modeListH = 3 * itemH + 2 * itemGapY + 4f;
+
+                // Left: Mode Combo Box (ESTABILIDADE / DESEMPENHO / GAMING) — only changeable when Stopped
+                bool canSwitchMode = timer.State == SessionRunState.Stopped;
+                ImGui.BeginDisabled(!canSwitchMode);
+                ImGui.SetNextItemWidth(modeComboW);
+                ImGui.SetNextWindowSizeConstraints(
+                    new Vector2(modeListW + 16f, 0f),
+                    new Vector2(MathF.Max(modeListW + 24f, 260f), 260f));
+                ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8f, 8f));
+                ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(6f, itemGapY));
+                if (ImGui.BeginCombo("##ModeCombo", FormatModeLabel(settings.ActiveMode), ImGuiComboFlags.None))
                 {
-                    Vector4 cCol = settings.CpuAuxLoad == CpuAuxLoadLevel.High ? ThemeManager.StatusOrange : ThemeManager.StatusAmber;
-                    ImGui.PushStyleColor(ImGuiCol.Border, cCol);
-                    ImGui.PushStyleColor(ImGuiCol.Text, cCol);
+                    ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
+                    if (ImGui.BeginChild("##ModeComboScroll", new Vector2(modeListW, modeListH), ImGuiChildFlags.None,
+                        ImGuiWindowFlags.AlwaysVerticalScrollbar))
+                    {
+                        RenderModeComboItem(TestMode.Stability, settings.ActiveMode, itemH);
+                        RenderModeComboItem(TestMode.Performance, settings.ActiveMode, itemH);
+                        RenderModeComboItem(TestMode.Gaming, settings.ActiveMode, itemH);
+                    }
+                    ImGui.EndChild();
+                    ImGui.PopStyleColor();
+                    ImGui.EndCombo();
+                }
+                ImGui.PopStyleVar(2);
+                ImGui.EndDisabled();
+                if (!canSwitchMode && ImGui.IsItemHovered(ImGuiHoveredFlags.AllowWhenDisabled))
+                {
+                    ImGui.SetTooltip("Pare o teste (Stop) para alternar o modo");
                 }
 
-                if (ImGui.Button(cpuLabel, new Vector2(0f, 29f)))
-                {
-                    settings.CycleCpuAuxLoad();
-                }
-
-                if (cpuActive)
-                {
-                    ImGui.PopStyleColor(2);
-                }
-
-                ImGui.SameLine(0f, 6f);
-                // Capture state BEFORE button click to guarantee balanced PushStyleColor/PopStyleColor!
-                bool ramActive = settings.RamTestEnabled;
-                string ramLabel = ramActive ? "Teste RAM: Ativo" : "Teste RAM: Off";
-                if (ramActive)
-                {
-                    ImGui.PushStyleColor(ImGuiCol.Border, ThemeManager.StatusGreen);
-                    ImGui.PushStyleColor(ImGuiCol.Text, ThemeManager.StatusGreen);
-                }
-
-                if (ImGui.Button(ramLabel, new Vector2(0f, 29f)))
-                {
-                    settings.ToggleRamTest();
-                }
-
-                if (ramActive)
-                {
-                    ImGui.PopStyleColor(2);
-                }
-            }
-
-            // Right-side controls with exact computed width so the gear button never clips
-            const float btnStartW = 60f;
-            const float btnPauseW = 60f;
-            const float btnStopW = 52f;
-            const float btnResetW = 52f;
-            const float btnSettingsW = 29f;
-            const float buttonsGroupW = btnStartW + 4f + btnPauseW + 4f + btnStopW + 4f + btnResetW + 8f + btnSettingsW;
-
-            float gpuComboW = compactTwoRows ? Math.Clamp(width - buttonsGroupW - 32f, 160f, 260f) : 192f;
-            float rightGroupW = gpuComboW + 8f + buttonsGroupW;
-
-            if (!compactTwoRows)
-            {
-                float rightStartX = Math.Max(ImGui.GetCursorPosX() + 10f, width - rightGroupW - 12f);
-                ImGui.SameLine();
-                ImGui.SetCursorPosX(rightStartX);
-            }
-
-            // GPU Selector dropdown
-            ImGui.SetNextItemWidth(gpuComboW);
-            if (ImGui.BeginCombo("##GpuCombo", activeAdapter.DisplayLabel, ImGuiComboFlags.None))
-            {
+                // Right: GPU Combo Box + Play/Pause toggle + Stop + Gear
+                float maxGpuTextW = 0f;
                 for (int i = 0; i < adapters.Count; i++)
                 {
-                    bool selected = adapters[i].Index == activeAdapter.Index;
-                    if (ImGui.Selectable(adapters[i].DisplayLabel, selected))
+                    maxGpuTextW = MathF.Max(maxGpuTextW, ImGui.CalcTextSize(adapters[i].DisplayLabel).X);
+                }
+
+                const float btnSize = controlH;
+                const float mediaGap = 5f;
+                const float sectionGap = 8f;
+                const float controlsW = btnSize + mediaGap + btnSize + sectionGap + btnSize;
+                float availableForGpu = MathF.Max(170f, cardW - modeComboW - controlsW - 44f);
+                float gpuComboW = Math.Clamp(maxGpuTextW + 46f, 200f, MathF.Min(280f, availableForGpu));
+                float rightGroupW = gpuComboW + sectionGap + controlsW;
+
+                float rightStartX = Math.Max(ImGui.GetCursorPosX() + 12f, cardW - rightGroupW - 10f);
+                ImGui.SameLine();
+                ImGui.SetCursorPosX(rightStartX);
+
+                int visibleGpuRows = Math.Clamp(adapters.Count, 1, 6);
+                float gpuListW = MathF.Max(gpuComboW - 12f, maxGpuTextW + scrollbarSpace + 18f);
+                float gpuListH = visibleGpuRows * itemH + Math.Max(0, visibleGpuRows - 1) * itemGapY + 4f;
+
+                ImGui.SetNextItemWidth(gpuComboW);
+                ImGui.SetNextWindowSizeConstraints(
+                    new Vector2(gpuListW + 16f, 0f),
+                    new Vector2(MathF.Max(gpuListW + 24f, 360f), 260f));
+                ImGui.PushStyleVar(ImGuiStyleVar.WindowPadding, new Vector2(8f, 8f));
+                ImGui.PushStyleVar(ImGuiStyleVar.ItemSpacing, new Vector2(6f, itemGapY));
+                if (ImGui.BeginCombo("##GpuCombo", activeAdapter.DisplayLabel, ImGuiComboFlags.None))
+                {
+                    ImGui.PushStyleColor(ImGuiCol.ChildBg, Vector4.Zero);
+                    if (ImGui.BeginChild("##GpuComboScroll", new Vector2(gpuListW, gpuListH), ImGuiChildFlags.None,
+                        ImGuiWindowFlags.AlwaysVerticalScrollbar))
                     {
-                        if (!selected)
+                        for (int i = 0; i < adapters.Count; i++)
                         {
-                            GpuSelected?.Invoke(adapters[i].Index);
+                            bool selected = adapters[i].Index == activeAdapter.Index;
+                            if (ImGui.Selectable(adapters[i].DisplayLabel, selected, ImGuiSelectableFlags.None, new Vector2(0f, itemH)))
+                            {
+                                if (!selected)
+                                {
+                                    GpuSelected?.Invoke(adapters[i].Index);
+                                }
+                                ImGui.CloseCurrentPopup();
+                            }
+
+                            if (selected)
+                            {
+                                ImGui.SetItemDefaultFocus();
+                            }
                         }
                     }
+                    ImGui.EndChild();
+                    ImGui.PopStyleColor();
+                    ImGui.EndCombo();
+                }
+                ImGui.PopStyleVar(2);
 
-                    if (selected)
+                ImGui.PopFont();
+
+                // Play / Pause toggle button (square icon button)
+                ImGui.SameLine(0f, sectionGap);
+                bool isRunning = timer.State == SessionRunState.Running;
+                bool isPaused = timer.State == SessionRunState.Paused;
+                if (isRunning)
+                {
+                    ImGui.PushStyleColor(ImGuiCol.Button, ThemeManager.AccentBlue);
+                    ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ThemeManager.AccentBlueHover);
+                    ImGui.PushStyleColor(ImGuiCol.Border, ThemeManager.AccentCyan);
+                }
+                else if (isPaused)
+                {
+                    ImGui.PushStyleColor(ImGuiCol.Border, ThemeManager.StatusAmber);
+                }
+
+                if (ImGui.Button("##PlayPauseBtn", new Vector2(btnSize, btnSize)))
+                {
+                    if (isRunning)
                     {
-                        ImGui.SetItemDefaultFocus();
+                        PauseRequested?.Invoke();
+                    }
+                    else
+                    {
+                        StartRequested?.Invoke();
                     }
                 }
-                ImGui.EndCombo();
+
+                bool ppHovered = ImGui.IsItemHovered();
+                Vector2 ppCenter = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) * 0.5f;
+                ImDrawListPtr cardDl = ImGui.GetWindowDrawList();
+                if (isRunning)
+                {
+                    DrawPauseIcon(cardDl, ppCenter, ThemeManager.TextPrimary);
+                }
+                else
+                {
+                    Vector4 playCol = ppHovered
+                        ? ThemeManager.StatusGreen
+                        : (isPaused ? ThemeManager.StatusAmber : ThemeManager.TextPrimary);
+                    DrawPlayIcon(cardDl, ppCenter, playCol);
+                }
+
+                if (ppHovered)
+                {
+                    ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                    ImGui.SetTooltip(isRunning ? "Pausar" : (isPaused ? "Retomar" : "Iniciar"));
+                }
+
+                if (isRunning)
+                {
+                    ImGui.PopStyleColor(3);
+                }
+                else if (isPaused)
+                {
+                    ImGui.PopStyleColor(1);
+                }
+
+                // Stop button (square icon button — stops and resets everything)
+                ImGui.SameLine(0f, mediaGap);
+                bool canStop = timer.State != SessionRunState.Stopped;
+                if (ImGui.Button("##StopBtn", new Vector2(btnSize, btnSize)))
+                {
+                    StopRequested?.Invoke();
+                }
+
+                bool stopHovered = ImGui.IsItemHovered();
+                Vector2 stopCenter = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) * 0.5f;
+                Vector4 stopCol = stopHovered
+                    ? ThemeManager.StatusRed
+                    : (canStop ? ThemeManager.TextPrimary : ThemeManager.TextMuted);
+                DrawStopIcon(cardDl, stopCenter, stopCol);
+                if (stopHovered)
+                {
+                    ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                    ImGui.SetTooltip("Parar e zerar");
+                }
+
+                // Gear button (Settings popover)
+                ImGui.SameLine(0f, sectionGap);
+                bool settingsOpen = ImGui.IsPopupOpen("##SettingsPopover");
+                if (settingsOpen)
+                {
+                    ImGui.PushStyleColor(ImGuiCol.Button, ThemeManager.AccentBlue);
+                    ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ThemeManager.AccentBlueHover);
+                    ImGui.PushStyleColor(ImGuiCol.Border, ThemeManager.AccentCyan);
+                }
+                if (ImGui.Button("##SettingsGearBtn", new Vector2(btnSize, btnSize)))
+                {
+                    Vector2 btnMax = ImGui.GetItemRectMax();
+                    _settingsAnchorPos = new Vector2(btnMax.X, btnMax.Y + 8f);
+                    ImGui.OpenPopup("##SettingsPopover");
+                }
+                bool gearHovered = ImGui.IsItemHovered();
+                Vector2 gearCenter = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) * 0.5f;
+                DrawGearIcon(
+                    cardDl,
+                    gearCenter,
+                    settingsOpen ? ThemeManager.TextPrimary : (gearHovered ? ThemeManager.AccentCyan : ThemeManager.TextSecondary),
+                    settingsOpen ? ThemeManager.AccentBlue : ThemeManager.Hex(0x1B2230));
+                if (gearHovered)
+                {
+                    ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+                    ImGui.SetTooltip("Ajustes gráficos");
+                }
+                if (settingsOpen)
+                {
+                    ImGui.PopStyleColor(3);
+                }
+
+                RenderSettingsPopover(settings, width);
             }
 
-            if (compactTwoRows)
-            {
-                ImGui.SameLine();
-                ImGui.SetCursorPosX(Math.Max(ImGui.GetCursorPosX() + 8f, width - buttonsGroupW - 10f));
-            }
-            else
-            {
-                ImGui.SameLine(0f, 8f);
-            }
-
-            bool isRunning = timer.State == SessionRunState.Running;
-            if (isRunning)
-            {
-                ImGui.PushStyleColor(ImGuiCol.Button, ThemeManager.AccentBlue);
-                ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ThemeManager.AccentBlueHover);
-            }
-            if (ImGui.Button("Iniciar", new Vector2(btnStartW, 29f)))
-            {
-                StartRequested?.Invoke();
-            }
-            if (isRunning)
-            {
-                ImGui.PopStyleColor(2);
-            }
-
-            ImGui.SameLine(0f, 4f);
-            bool isPaused = timer.State == SessionRunState.Paused;
-            if (isPaused)
-            {
-                ImGui.PushStyleColor(ImGuiCol.Border, ThemeManager.StatusAmber);
-                ImGui.PushStyleColor(ImGuiCol.Text, ThemeManager.StatusAmber);
-            }
-            if (ImGui.Button("Pausar", new Vector2(btnPauseW, 29f)))
-            {
-                PauseRequested?.Invoke();
-            }
-            if (isPaused)
-            {
-                ImGui.PopStyleColor(2);
-            }
-
-            ImGui.SameLine(0f, 4f);
-            if (ImGui.Button("Parar", new Vector2(btnStopW, 29f)))
-            {
-                StopRequested?.Invoke();
-            }
-
-            ImGui.SameLine(0f, 4f);
-            if (ImGui.Button("Zerar", new Vector2(btnResetW, 29f)))
-            {
-                ResetTimerRequested?.Invoke();
-            }
-
-            ImGui.SameLine(0f, 8f);
-            bool settingsOpen = ImGui.IsPopupOpen("##SettingsPopover");
-            if (settingsOpen)
-            {
-                ImGui.PushStyleColor(ImGuiCol.Button, ThemeManager.AccentBlue);
-                ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ThemeManager.AccentBlueHover);
-                ImGui.PushStyleColor(ImGuiCol.Border, ThemeManager.AccentCyan);
-            }
-            if (ImGui.Button("##SettingsGearBtn", new Vector2(btnSettingsW, 29f)))
-            {
-                Vector2 btnMax = ImGui.GetItemRectMax();
-                _settingsAnchorPos = new Vector2(btnMax.X, btnMax.Y + 6f);
-                ImGui.OpenPopup("##SettingsPopover");
-            }
-            bool gearHovered = ImGui.IsItemHovered();
-            Vector2 gearMin = ImGui.GetItemRectMin();
-            Vector2 gearMax = ImGui.GetItemRectMax();
-            DrawGearIcon(
-                ImGui.GetWindowDrawList(),
-                (gearMin + gearMax) * 0.5f,
-                settingsOpen ? ThemeManager.TextPrimary : (gearHovered ? ThemeManager.AccentCyan : ThemeManager.TextSecondary),
-                settingsOpen ? ThemeManager.AccentBlue : ThemeManager.BgCard);
-            if (gearHovered)
-            {
-                ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-                ImGui.SetTooltip("Ajustes gráficos");
-            }
-            if (settingsOpen)
-            {
-                ImGui.PopStyleColor(3);
-            }
-
-            RenderSettingsPopover(settings, width);
+            ImGui.EndChild();
+            ImGui.PopStyleVar(4);
+            ImGui.PopStyleColor(2);
         }
-
-        ImDrawListPtr dl = ImGui.GetWindowDrawList();
-        Vector2 pMin = ImGui.GetWindowPos();
-        Vector2 pMax = pMin + ImGui.GetWindowSize();
-        dl.AddLine(new Vector2(pMin.X, pMax.Y - 1f), new Vector2(pMax.X, pMax.Y - 1f), ThemeManager.HexU32(0x222A35));
 
         ImGui.EndChild();
         ImGui.PopStyleVar(2);
         ImGui.PopStyleColor();
     }
 
-    private void RenderModeButton(string label, TestMode mode, TestMode current)
+    private void RenderModeComboItem(TestMode mode, TestMode current, float itemHeight)
     {
-        bool active = mode == current;
-        if (active)
+        bool selected = mode == current;
+        if (ImGui.Selectable(FormatModeLabel(mode), selected, ImGuiSelectableFlags.None, new Vector2(0f, itemHeight)))
         {
-            ImGui.PushStyleColor(ImGuiCol.Button, ThemeManager.AccentBlue);
-            ImGui.PushStyleColor(ImGuiCol.ButtonHovered, ThemeManager.AccentBlueHover);
-            ImGui.PushStyleColor(ImGuiCol.Border, ThemeManager.AccentCyan);
-            ImGui.PushFont(_theme.FontBold, 14f);
-        }
-
-        if (ImGui.Button(label, new Vector2(0f, 29f)))
-        {
-            if (!active)
+            if (!selected)
             {
                 ModeSelected?.Invoke(mode);
             }
+            ImGui.CloseCurrentPopup();
         }
-
-        if (active)
+        if (selected)
         {
-            ImGui.PopFont();
-            ImGui.PopStyleColor(3);
+            ImGui.SetItemDefaultFocus();
         }
+    }
+
+    private static string FormatModeLabel(TestMode mode) => mode switch
+    {
+        TestMode.Stability => "ESTABILIDADE",
+        TestMode.Performance => "DESEMPENHO",
+        TestMode.Gaming => "GAMING",
+        _ => "ESTABILIDADE"
+    };
+
+    private static void DrawPlayIcon(ImDrawListPtr dl, Vector2 center, Vector4 color)
+    {
+        uint col = ImGui.ColorConvertFloat4ToU32(color);
+        // Optically centered right-pointing triangle
+        Vector2 p1 = new(center.X - 4.2f, center.Y - 6.0f);
+        Vector2 p2 = new(center.X - 4.2f, center.Y + 6.0f);
+        Vector2 p3 = new(center.X + 6.0f, center.Y);
+        dl.AddTriangleFilled(p1, p2, p3, col);
+    }
+
+    private static void DrawPauseIcon(ImDrawListPtr dl, Vector2 center, Vector4 color)
+    {
+        uint col = ImGui.ColorConvertFloat4ToU32(color);
+        const float barW = 3.2f;
+        const float halfH = 5.6f;
+        const float gapHalf = 1.9f;
+        dl.AddRectFilled(
+            new Vector2(center.X - gapHalf - barW, center.Y - halfH),
+            new Vector2(center.X - gapHalf, center.Y + halfH),
+            col,
+            1.2f);
+        dl.AddRectFilled(
+            new Vector2(center.X + gapHalf, center.Y - halfH),
+            new Vector2(center.X + gapHalf + barW, center.Y + halfH),
+            col,
+            1.2f);
+    }
+
+    private static void DrawStopIcon(ImDrawListPtr dl, Vector2 center, Vector4 color)
+    {
+        uint col = ImGui.ColorConvertFloat4ToU32(color);
+        const float half = 5.0f;
+        dl.AddRectFilled(
+            new Vector2(center.X - half, center.Y - half),
+            new Vector2(center.X + half, center.Y + half),
+            col,
+            1.6f);
     }
 
     private void RenderSettingsPopover(AppSettings settings, float windowWidth)
@@ -620,6 +697,76 @@ public sealed unsafe class DashboardUI
         ImGui.PopFont();
     }
 
+    private void RenderSidebarWorkloadCard(
+        string id,
+        string title,
+        string value,
+        Vector4 valueColor,
+        Vector4? activeBorderColor,
+        float width,
+        float height,
+        bool enabled,
+        Action onClick)
+    {
+        Vector2 pos = ImGui.GetCursorScreenPos();
+        if (ImGui.InvisibleButton(id, new Vector2(width, height)) && enabled)
+        {
+            onClick();
+        }
+
+        bool hovered = enabled && ImGui.IsItemHovered();
+        bool active = enabled && ImGui.IsItemActive();
+        if (hovered)
+        {
+            ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
+        }
+
+        Vector2 max = pos + new Vector2(width, height);
+        ImDrawListPtr dl = ImGui.GetWindowDrawList();
+
+        uint bgCol = !enabled
+            ? ThemeManager.HexU32(0x131822u)
+            : (active
+                ? ThemeManager.HexU32(0x1E2D45u)
+                : (hovered ? ThemeManager.HexU32(0x1F2838u) : ThemeManager.HexU32(0x1B2230u)));
+
+        uint borderCol;
+        if (!enabled)
+        {
+            borderCol = ThemeManager.HexU32(0x1F2735u);
+        }
+        else if (activeBorderColor.HasValue)
+        {
+            Vector4 bc = activeBorderColor.Value;
+            borderCol = ImGui.ColorConvertFloat4ToU32(new Vector4(bc.X, bc.Y, bc.Z, hovered ? 0.95f : 0.65f));
+        }
+        else
+        {
+            borderCol = hovered
+                ? ThemeManager.HexU32(0x38BDF8u, 0.78f)
+                : ImGui.ColorConvertFloat4ToU32(ThemeManager.BorderSubtle);
+        }
+
+        dl.AddRectFilled(pos, max, bgCol, 6f);
+        dl.AddRect(pos, max, borderCol, 6f, ImDrawFlags.None, 1f);
+
+        ImGui.PushFont(_theme.FontRegular, 11.5f);
+        Vector2 titleSz = ImGui.CalcTextSize(title);
+        Vector2 titlePos = new(
+            pos.X + (width - titleSz.X) * 0.5f,
+            pos.Y + height * 0.28f - titleSz.Y * 0.5f);
+        dl.AddText(titlePos, ImGui.ColorConvertFloat4ToU32(enabled ? ThemeManager.TextSecondary : ThemeManager.TextMuted), title);
+        ImGui.PopFont();
+
+        ImGui.PushFont(_theme.FontBold, 13.5f);
+        Vector2 valSz = ImGui.CalcTextSize(value);
+        Vector2 valPos = new(
+            pos.X + (width - valSz.X) * 0.5f,
+            pos.Y + height * 0.70f - valSz.Y * 0.5f);
+        dl.AddText(valPos, ImGui.ColorConvertFloat4ToU32(valueColor), value);
+        ImGui.PopFont();
+    }
+
     private static void DrawGearIcon(ImDrawListPtr dl, Vector2 center, Vector4 color, Vector4 holeColor)
     {
         uint col = ImGui.ColorConvertFloat4ToU32(color);
@@ -646,11 +793,11 @@ public sealed unsafe class DashboardUI
     private void RenderLeftSidebar(
         float width,
         float height,
+        AppSettings settings,
         SessionTimer timer,
         FrameMetricsSnapshot fps,
         HardwareSnapshot hw,
-        AuxiliaryWorkloadStatus auxStatus,
-        TelemetryHistoryBuffer history)
+        AuxiliaryWorkloadStatus auxStatus)
     {
         bool compactV = height < 525f;
         float pad = compactV ? 6f : 8f;
@@ -827,81 +974,87 @@ public sealed unsafe class DashboardUI
             ImGui.PopFont();
             EndMetricCard();
 
-            // 7. Real-Time ImPlot History Card (clean inline legend, no overlapping floating box)
-            float remainingH = Math.Max(compactV ? 88f : 110f, ImGui.GetContentRegionAvail().Y);
-            BeginMetricCard("##PlotCard", cardW, remainingH, compactPadding: compactV);
+            // 7. Auxiliary Workloads Card (replaces removed 60s History chart)
+            float remainingH = Math.Max(compactV ? 88f : 104f, ImGui.GetContentRegionAvail().Y);
+            BeginMetricCard("##AuxWorkloadCard", cardW, remainingH, compactPadding: compactV);
+
             ImGui.PushFont(_theme.FontRegular, compactV ? 11.5f : 12f);
-            TextColoredUnformatted(ThemeManager.TextSecondary, "Histórico (60s)");
-            ImGui.SameLine(cardW - 144f);
-            TextColoredUnformatted(ThemeManager.AccentBlue, "CPU°");
-            ImGui.SameLine(0f, 6f);
-            TextColoredUnformatted(ThemeManager.StatusOrange, "GPU°");
-            ImGui.SameLine(0f, 6f);
-            TextColoredUnformatted(ThemeManager.AccentCyan, "FPS");
+            TextColoredUnformatted(ThemeManager.TextMuted, "CARGAS EXTRAS");
             ImGui.PopFont();
 
-            float footerLineH = compactV ? 15f : 18f;
-            float plotHeight = Math.Max(46f, ImGui.GetContentRegionAvail().Y - footerLineH);
-            ImPlotFlags plotFlags =
-                ImPlotFlags.NoTitle |
-                ImPlotFlags.NoLegend |
-                ImPlotFlags.NoMenus |
-                ImPlotFlags.NoBoxSelect |
-                ImPlotFlags.NoMouseText |
-                ImPlotFlags.NoInputs;
-
-            if (ImPlot.BeginPlot("##TelemetryPlot", new Vector2(-1f, plotHeight), plotFlags))
-            {
-                ImPlotAxisFlags xFlags = ImPlotAxisFlags.NoLabel | ImPlotAxisFlags.NoTickLabels | ImPlotAxisFlags.NoHighlight;
-                ImPlotAxisFlags yFlags = ImPlotAxisFlags.NoLabel | ImPlotAxisFlags.NoHighlight | ImPlotAxisFlags.AutoFit;
-
-                ImPlot.SetupAxes(string.Empty, string.Empty, xFlags, yFlags);
-                ImPlot.SetupAxisLimits(ImAxis.X1, 0, history.Capacity - 1, ImPlotCond.Always);
-                ImPlot.SetupAxisLimitsConstraints(ImAxis.Y1, 0, 2000);
-
-                if (history.Count > 1)
-                {
-                    fixed (float* pX = history.TimeSeconds)
-                    fixed (float* pFps = history.Fps)
-                    fixed (float* pCpu = history.CpuTemp)
-                    fixed (float* pGpu = history.GpuTemp)
-                    {
-                        ImPlot.PushStyleColor(ImPlotCol.Line, ThemeManager.AccentCyan);
-                        ImPlot.PlotLine("FPS", pX, pFps, history.Count);
-                        ImPlot.PopStyleColor();
-
-                        if (hw.CpuTempC.HasValue)
-                        {
-                            ImPlot.PushStyleColor(ImPlotCol.Line, ThemeManager.AccentBlue);
-                            ImPlot.PlotLine("CPU", pX, pCpu, history.Count);
-                            ImPlot.PopStyleColor();
-                        }
-
-                        if (hw.GpuTempC.HasValue)
-                        {
-                            ImPlot.PushStyleColor(ImPlotCol.Line, ThemeManager.StatusOrange);
-                            ImPlot.PlotLine("GPU", pX, pGpu, history.Count);
-                            ImPlot.PopStyleColor();
-                        }
-                    }
-                }
-
-                ImPlot.EndPlot();
-            }
-
-            // Bottom line of chart card: Fan RPM + Live RAM Integrity readout when active
-            ImGui.PushFont(_theme.FontMono, 11.5f);
             string fanText = hw.FanRpm.HasValue ? $"Fan: {hw.FanRpm.Value} RPM" : "Fan: N/D";
+            ImGui.PushFont(_theme.FontMono, 11.5f);
+            float fanW = ImGui.CalcTextSize(fanText).X;
+            ImGui.SameLine(Math.Max(ImGui.GetCursorPosX() + 6f, cardW - fanW - (compactV ? 14f : 18f)));
             TextColoredUnformatted(ThemeManager.TextMuted, fanText);
+            ImGui.PopFont();
 
-            if (auxStatus.RamTestActive)
+            bool isStability = settings.ActiveMode == TestMode.Stability;
+            float availW = ImGui.GetContentRegionAvail().X;
+            float btnW = (availW - 6f) * 0.5f;
+            float btnH = compactV ? 42f : 46f;
+
+            string cpuVal = settings.CpuAuxLoad switch
+            {
+                CpuAuxLoadLevel.Medium => "Média",
+                CpuAuxLoadLevel.High => "Alta",
+                _ => "Off"
+            };
+            Vector4 cpuValCol = settings.CpuAuxLoad switch
+            {
+                CpuAuxLoadLevel.Medium => ThemeManager.StatusAmber,
+                CpuAuxLoadLevel.High => ThemeManager.StatusOrange,
+                _ => isStability ? ThemeManager.TextSecondary : ThemeManager.TextMuted
+            };
+            Vector4? cpuBorder = settings.CpuAuxLoad switch
+            {
+                CpuAuxLoadLevel.Medium => ThemeManager.StatusAmber,
+                CpuAuxLoadLevel.High => ThemeManager.StatusOrange,
+                _ => null
+            };
+
+            RenderSidebarWorkloadCard(
+                "##SidebarCpuAuxBtn",
+                "Carga CPU",
+                cpuVal,
+                cpuValCol,
+                cpuBorder,
+                btnW,
+                btnH,
+                enabled: isStability,
+                settings.CycleCpuAuxLoad);
+
+            ImGui.SameLine(0f, 6f);
+
+            bool ramActive = settings.RamTestEnabled;
+            string ramVal = ramActive ? "Ativo" : "Off";
+            Vector4 ramValCol = ramActive
+                ? ThemeManager.StatusGreen
+                : (isStability ? ThemeManager.TextSecondary : ThemeManager.TextMuted);
+            Vector4? ramBorder = ramActive ? ThemeManager.StatusGreen : null;
+
+            RenderSidebarWorkloadCard(
+                "##SidebarRamTestBtn",
+                "Teste RAM",
+                ramVal,
+                ramValCol,
+                ramBorder,
+                btnW,
+                btnH,
+                enabled: isStability,
+                settings.ToggleRamTest);
+
+            ImGui.PushFont(_theme.FontMono, 11f);
+            if (!isStability)
+            {
+                TextColoredUnformatted(ThemeManager.TextMuted, "Disponível no modo Estabilidade");
+            }
+            else if (auxStatus.RamTestActive)
             {
                 string ramStat = auxStatus.RamIntegrityErrors == 0
                     ? $"RAM OK {auxStatus.RamAllocatedMb}MB ({auxStatus.RamPassesCompleted}p)"
                     : $"ERRO RAM: {auxStatus.RamIntegrityErrors}!";
                 Vector4 ramCol = auxStatus.RamIntegrityErrors == 0 ? ThemeManager.StatusGreen : ThemeManager.StatusRed;
-                float textW = ImGui.CalcTextSize(ramStat).X;
-                ImGui.SameLine(Math.Max(ImGui.GetCursorPosX() + 6f, cardW - textW - 14f));
                 TextColoredUnformatted(ramCol, ramStat);
             }
             ImGui.PopFont();
