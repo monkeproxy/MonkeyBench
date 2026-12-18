@@ -4,10 +4,11 @@
     <TargetFramework>net8.0-windows</TargetFramework>
     <RootNamespace>MonkeyBench.App</RootNamespace>
     <AssemblyName>MonkeyBench</AssemblyName>
+    <AssemblyTitle>MonkeyBench</AssemblyTitle>
+    <ApplicationIcon>Assets\MonkeyBench.ico</ApplicationIcon>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Platforms>x64;AnyCPU</Platforms>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <DebugType>embedded</DebugType>
     <PublishReadyToRun>false</PublishReadyToRun>
   </PropertyGroup>
 

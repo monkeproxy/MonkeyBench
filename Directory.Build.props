@@ -4,7 +4,11 @@
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
     <FileVersion>1.0.0.0</FileVersion>
     <Product>MonkeyBench</Product>
+    <Company>monkeproxy</Company>
     <Authors>monkeproxy</Authors>
+    <Copyright>Copyright (C) 2026 monkeproxy — GNU GPL-3.0</Copyright>
+    <Description>Portable hardware burn-in, realistic 3D workload, and real-time telemetry bench tool for Windows and WinPE.</Description>
+    <NeutralLanguage>pt-BR</NeutralLanguage>
     <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
     <RepositoryUrl>https://github.com/monkeproxy/MonkeyBench</RepositoryUrl>
     <LangVersion>12</LangVersion>

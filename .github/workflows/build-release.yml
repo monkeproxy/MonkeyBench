@@ -66,15 +66,34 @@ jobs:
             -p:DebugSymbols=false `
             -o $publishDir
 
-          # Remove any stray PDBs and copy GPL-3.0 license + README into the portable folder
+          # Remove stray PDBs and unnecessary .NET crash-dump debugger tools (reduces AV/browser false positives)
           Get-ChildItem -Path $publishDir -Filter "*.pdb" -Recurse -ErrorAction SilentlyContinue | Remove-Item -Force
+          @(
+            "createdump.exe",
+            "mscordbi.dll",
+            "mscordaccore.dll",
+            "Microsoft.DiaSymReader.Native.amd64.dll"
+          ) | ForEach-Object {
+            $p = Join-Path $publishDir $_
+            if (Test-Path $p) { Remove-Item $p -Force }
+          }
+          Get-ChildItem -Path $publishDir -Filter "mscordaccore_*.dll" -ErrorAction SilentlyContinue | Remove-Item -Force
+
           Copy-Item LICENSE -Destination $publishDir
           Copy-Item README.md -Destination $publishDir
 
-          # Verify zero d3dcompiler_47.dll shipped or accidentally required
+          # Verify ONLY MonkeyBench.exe exists as an executable and zero d3dcompiler/sys files are shipped
+          $exes = @(Get-ChildItem -Path $publishDir -Filter "*.exe" -Recurse)
+          if ($exes.Count -ne 1 -or $exes[0].Name -ne "MonkeyBench.exe") {
+            throw "Expected only MonkeyBench.exe in portable package, found: $($exes.Name -join ', ')"
+          }
           $d3dcomp = Get-ChildItem -Path $publishDir -Filter "d3dcompiler*.dll" -Recurse -ErrorAction SilentlyContinue
           if ($d3dcomp) {
             throw "Unexpected d3dcompiler DLL found in portable package: $($d3dcomp.FullName)"
+          }
+          $sysFiles = Get-ChildItem -Path $publishDir -Filter "*.sys" -Recurse -ErrorAction SilentlyContinue
+          if ($sysFiles) {
+            throw "Unexpected kernel driver .sys found in portable package: $($sysFiles.FullName)"
           }
 
           $zipName = "MonkeyBench-${{ steps.version.outputs.label }}-win-x64-portable.zip"

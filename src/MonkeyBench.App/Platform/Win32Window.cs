@@ -155,6 +155,9 @@ public sealed unsafe class Win32Window : IDisposable
     private static extern nint LoadCursorW(nint hInstance, nint lpCursorName);
 
     [DllImport("user32.dll")]
+    private static extern nint LoadIconW(nint hInstance, nint lpIconName);
+
+    [DllImport("user32.dll")]
     private static extern nint SetCursor(nint hCursor);
 
     [DllImport("user32.dll")]
@@ -189,12 +192,17 @@ public sealed unsafe class Win32Window : IDisposable
         _hInstance = GetModuleHandleW(null);
         _wndProcDelegate = WndProc;
 
+        // .NET embeds ApplicationIcon at Win32 resource ID 32512
+        nint appIcon = LoadIconW(_hInstance, 32512);
+
         var wc = new WndClassEx
         {
             Size = (uint)Marshal.SizeOf<WndClassEx>(),
             Style = CsHRedraw | CsVRedraw,
             WndProc = Marshal.GetFunctionPointerForDelegate(_wndProcDelegate),
             Instance = _hInstance,
+            Icon = appIcon,
+            IconSm = appIcon,
             Cursor = LoadCursorW(nint.Zero, IdcArrow),
             ClassName = _className
         };
