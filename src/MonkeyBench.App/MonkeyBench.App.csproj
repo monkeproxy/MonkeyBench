@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <RootNamespace>MonkeyBench.App</RootNamespace>
+    <AssemblyName>MonkeyBench</AssemblyName>
+    <AssemblyTitle>MonkeyBench</AssemblyTitle>
+    <ApplicationIcon>Assets\MonkeyBench.ico</ApplicationIcon>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Platforms>x64;AnyCPU</Platforms>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <PublishReadyToRun>false</PublishReadyToRun>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MonkeyBench.Core\MonkeyBench.Core.csproj" />
+    <ProjectReference Include="..\MonkeyBench.Engine\MonkeyBench.Engine.csproj" />
+    <ProjectReference Include="..\MonkeyBench.Telemetry\MonkeyBench.Telemetry.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Hexa.NET.ImGui" Version="2.2.9" />
+    <PackageReference Include="Hexa.NET.ImPlot" Version="2.2.9" />
+    <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
+    <PackageReference Include="Vortice.DXGI" Version="3.8.3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\Fonts\LiberationSans-Regular.ttf">
+      <LogicalName>MonkeyBench.App.Assets.Fonts.LiberationSans-Regular.ttf</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\Fonts\LiberationSans-Bold.ttf">
+      <LogicalName>MonkeyBench.App.Assets.Fonts.LiberationSans-Bold.ttf</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\Fonts\LiberationMono-Bold.ttf">
+      <LogicalName>MonkeyBench.App.Assets.Fonts.LiberationMono-Bold.ttf</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Assets\Fonts\LiberationMono-Regular.ttf">
+      <LogicalName>MonkeyBench.App.Assets.Fonts.LiberationMono-Regular.ttf</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\shaders\compiled\ImGuiVS.cso" Condition="Exists('..\..\shaders\compiled\ImGuiVS.cso')">
+      <LogicalName>MonkeyBench.App.Shaders.ImGuiVS.cso</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="..\..\shaders\compiled\ImGuiPS.cso" Condition="Exists('..\..\shaders\compiled\ImGuiPS.cso')">
+      <LogicalName>MonkeyBench.App.Shaders.ImGuiPS.cso</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <Target Name="VerifyAppShaders" BeforeTargets="CoreCompile" Condition="'$(RequireCompiledShaders)' == 'true'">
+    <Error Condition="!Exists('..\..\shaders\compiled\ImGuiVS.cso')" Text="Missing compiled shader ImGuiVS.cso. Run scripts/compile-shaders.ps1 first." />
+    <Error Condition="!Exists('..\..\shaders\compiled\ImGuiPS.cso')" Text="Missing compiled shader ImGuiPS.cso. Run scripts/compile-shaders.ps1 first." />
+  </Target>
+</Project>
